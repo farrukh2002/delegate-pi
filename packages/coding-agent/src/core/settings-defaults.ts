@@ -64,6 +64,7 @@ export const SETTINGS_DEFAULTS = {
 		inlineBudget: 0,
 	},
 	cacheWarming: "idle",
+	accent: "theme",
 	tuiMode: "fullscreen",
 	fullscreenExitOutput: "transcript",
 	fullscreenScrollbar: "auto",
