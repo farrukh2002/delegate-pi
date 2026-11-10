@@ -14,6 +14,7 @@ export const shared = mergeConfig(
 	baseConfig,
 	defineConfig({
 		test: {
+			include: ["test/**/*.test.ts"],
 			globals: true,
 			environment: "node",
 			testTimeout: 30000,
