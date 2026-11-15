@@ -55,3 +55,4 @@ apps/roam/test/timings.json
 
 # Rust build output
 packages/image-resize-rs/target/
+packages/coding-agent/delegate/bin/
