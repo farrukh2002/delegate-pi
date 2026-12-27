@@ -84,7 +84,7 @@ describe("the first run's ask for remote access", { skip: BROWSER_SKIP }, () => 
 			try {
 				const { browser } = page;
 				await openHome(page);
-				await browser.wait(present(`[data-act="choose"] [data-provider="radius"]`));
+				await browser.wait(present(`[data-act="choose"] [data-mark-of="pi.radius.models"]`));
 				// The Pi signed in to Radius while the choice shows: Radius's models land, the act becomes Connected.
 				await signInRadius(page.server.host, context);
 				await browser.wait(seen(SWITCH));

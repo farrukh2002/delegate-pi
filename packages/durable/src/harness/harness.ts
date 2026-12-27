@@ -3,12 +3,7 @@ import { withAbortSignal, withoutAbortSignal } from "@earendil-works/chord/conte
 import type { JsonValue } from "@earendil-works/chord/json";
 import type { Models } from "@earendil-works/pi-ai";
 import { cleanupSessionResources } from "@earendil-works/pi-ai/session-resources";
-import {
-	type ClientIdentity,
-	mergeClientIdentity,
-	PI_ATTRIBUTION,
-	withClientIdentity,
-} from "@earendil-works/pi-ai/utils/identity";
+import { type ClientIdentity, withClientIdentity } from "@earendil-works/pi-ai/utils/identity";
 import {
 	createTypedMetrics,
 	NOOP_TELEMETRY_CONTEXT,
@@ -193,19 +188,12 @@ class ConversationImpl<Tool extends ToolRegistration> implements Conversation {
 }
 
 /**
- * Request identity of a Harness's model requests: pi-ai's defaults with `client: "pi-durable"` and provider
- * attribution to pi.
- */
-export const DEFAULT_HARNESS_IDENTITY: ClientIdentity = { attribution: PI_ATTRIBUTION, client: "pi-durable" };
-
-/**
  * `HarnessOptions.models` as a function with `HarnessOptions.identity` applied. A plain `Models` is wrapped once; a
  * function's result is wrapped at each call.
  */
-function currentModels(models: HarnessOptions["models"], identity: ClientIdentity | undefined): () => Models {
-	const merged = mergeClientIdentity(DEFAULT_HARNESS_IDENTITY, identity) ?? DEFAULT_HARNESS_IDENTITY;
-	if (typeof models === "function") return () => withClientIdentity(models(), merged);
-	const wrapped = withClientIdentity(models, merged);
+function currentModels(models: HarnessOptions["models"], identity: ClientIdentity = {}): () => Models {
+	if (typeof models === "function") return () => withClientIdentity(models(), identity);
+	const wrapped = withClientIdentity(models, identity);
 	return () => wrapped;
 }
 

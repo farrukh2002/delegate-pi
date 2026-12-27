@@ -81,8 +81,7 @@ export const catalog = {
 		anywhereLink: "Piのアドレス",
 		copy: "コピー",
 		radius: "Radius",
-		radiusWhy:
-			"Radiusでサインインすると、セッションを共有したり、どこからでもPiを開いたりできます。アルファ版の間は無料で試せます。",
+		radiusWhy: "Radiusでサインインすると、セッションを共有したり、どこからでもPiを開いたりできます。",
 		signInRadius: "Radiusでサインイン",
 		waitingSignIn: "開いたページでサインインを完了してください。",
 		cancel: "キャンセル",

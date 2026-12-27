@@ -2,7 +2,7 @@
 // session in Pi Roam can be accessed on any device with an internet browser."). The Pi opens on a phone through
 // Radius's remote access. Signed in to Radius: Remote sessions, a switch (an owner's `setRemote`, as Settings → Radius);
 // on and online, its address at Radius in a field to copy and take to a phone, and Show QR code to scan it; connecting,
-// a line; offline, the problem's words. Not signed in (another provider, or none): why Radius, free to try in alpha, and
+// a line; offline, the problem's words. Not signed in (another provider, or none): why Radius, and
 // Sign in with Radius (Radius's own sign-in, `RadiusSignIn`: the sign-in only, the model providers stay as they are), the
 // switch coming once signed in. No Radius thing (its plugin off): neither. End the tour, under the phone, finishes the
 // track (onboarding-app.tsx).

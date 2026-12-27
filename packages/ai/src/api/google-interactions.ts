@@ -136,7 +136,7 @@ export const stream: StreamFunction<"google-interactions", GoogleInteractionsOpt
 						res = await (options?.fetch ?? globalThis.fetch)(url, {
 							method: "POST",
 							headers: providerHeadersToRecord(
-								getIdentityHeaders(model, options?.identity),
+								getIdentityHeaders(options?.identity),
 								{ accept: "text/event-stream", "content-type": "application/json" },
 								options?.headers,
 							),

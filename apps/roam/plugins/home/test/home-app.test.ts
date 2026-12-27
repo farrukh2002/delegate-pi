@@ -5,8 +5,8 @@
 // person and device; then the owner's first run (`first-run.tsx`), the choice open at once: the hero and the apps,
 // Coding asking with the floor of Global's things and the provider choice beside it (no × to fold it: on a phone the
 // sheet's × lowers it and the asking app raises it) (no provider's models read meanwhile; no Radius
-// card without the Radius plugin; All model providers opens the add dialog over the model provider kinds at Pi; a
-// provider with several ways to sign in grows its card to hold them, Escape, its press or another's opening folding
+// row without the Radius plugin; All model providers opens the add dialog over the model provider kinds at Pi; a
+// provider with several ways to sign in grows its row to hold them, Escape, its press or another's opening folding
 // them, a running sign-in left alone; one with a single way starts it); a provider coming in lands in the slot, the
 // act becomes Connected (listing it) and the app lights; Connected's Continue shows Session defaults, whose Continue
 // opens the app, and Back is the returning Home: Models on demand
@@ -484,7 +484,7 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 				await recordHistory(page);
 				await openHome(page);
 				// The choice is open at once: the floor, Coding's line into the slot and the provider choice.
-				const choice = `${present("[data-stage] [data-floor]")} && ${present(`[data-act="choose"] [data-provider="radius"]`)}`;
+				const choice = `${present("[data-stage] [data-floor]")} && ${present(`[data-act="choose"] [data-mark-of="pi.radius.models"]`)}`;
 				await browser.wait(`${choice} && ${present(`${tile("coding")}[data-state="asking"]`)}`);
 				await browser.wait(present(`[data-floor="named"]`));
 				// Session defaults sits right under the slot; nothing but things on the floor (the last row may end short).
@@ -509,7 +509,7 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 					await browser.wait(`!${present("[data-home-providers]")} && ${present("[data-stage] [data-floor]")}`);
 					await browser.settled(tile("coding"));
 					await browser.click(tile("coding"));
-					await browser.wait(present(`[data-act="choose"] [data-provider="radius"]`));
+					await browser.wait(present(`[data-act="choose"] [data-mark-of="pi.radius.models"]`));
 				} else {
 					// Nothing to fold back to: the asking app pressed again and Escape keep the choice.
 					await browser.settled(tile("coding"));
@@ -674,21 +674,22 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 			}
 		});
 
-		it(`grows a provider's card to its ways to sign in, Escape folding them; one way starts at its press (${form})`, async () => {
+		it(`grows a provider's row to its ways to sign in, Escape folding them; one way starts at its press (${form})`, async () => {
 			const { page } = await freshPi(viewport, "owner");
 			try {
 				const { browser } = page;
 				await openHome(page);
 				await browser.wait(present("[data-home-providers]"));
-				// OpenRouter signs in in the browser or with a key: pressed, its card grows to hold them, the first focused.
-				const press = `[data-provider="openrouter"] > button[aria-expanded]`;
-				const open = `[data-provider="openrouter"][data-state="choosing"]`;
+				// OpenRouter signs in in the browser or with a key: pressed, its row grows to hold them, the first focused.
+				const row = `[data-home-providers] li:has([data-mark-of="pi.providers.openrouter"])`;
+				const press = `${row} > button[aria-expanded]`;
+				const open = `${row}[data-state="choosing"]`;
 				const ways = `${open} [data-providers-methods] [data-providers-method-start]`;
 				// Pressed in the page, the drawn one: on a phone the sheet is still rising under a pointer's press.
-				const pressCard = `[...document.querySelectorAll(${JSON.stringify(press)})].find((one) => one.checkVisibility()).click()`;
+				const pressRow = `[...document.querySelectorAll(${JSON.stringify(press)})].find((one) => one.checkVisibility()).click()`;
 				await browser.wait(present(`${press}:enabled`));
 				assert.equal(await browser.evaluate(present(`${press}[aria-expanded="false"]`)), true);
-				await browser.evaluate(pressCard);
+				await browser.evaluate(pressRow);
 				await browser.wait(present(`${open} > button[aria-expanded="true"]`));
 				assert.deepEqual(
 					await browser.evaluate(
@@ -698,43 +699,43 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 				);
 				await browser.wait(`document.activeElement?.dataset.providersMethodStart === "oauth"`);
 				if (viewport.phone) await browser.settled("[data-act-sheet]");
-				// Escape folds the ways (inert once folded), not the act; the card's press has the focus again.
+				// Escape folds the ways (inert once folded), not the act; the row's press has the focus again.
 				await browser.escape();
 				await browser.wait(`!${present(open)} && ${present(`${press}[aria-expanded="false"]`)}`);
 				assert.equal(await browser.evaluate(present("[data-home-providers]")), true);
 				assert.equal(
-					await browser.evaluate(`document.activeElement?.parentElement?.dataset.provider`),
-					"openrouter",
+					await browser.evaluate(`document.activeElement?.querySelector("[data-mark-of]")?.dataset.markOf`),
+					"pi.providers.openrouter",
 				);
-				// Pressed again while open, the card folds too.
-				await browser.evaluate(pressCard);
+				// Pressed again while open, the row folds too.
+				await browser.evaluate(pressRow);
 				await browser.wait(present(open));
-				await browser.evaluate(pressCard);
+				await browser.evaluate(pressRow);
 				await browser.wait(`!${present(open)}`);
 				// One open at most: opening Anthropic's ways folds OpenRouter's, the focus on Anthropic's first way.
-				const anthropic = `li[data-state="choosing"]`;
+				const anthropic = `[data-home-providers] li:has([data-mark-of="pi.providers.anthropic"])[data-state="choosing"]`;
 				const pressAnthropic = `[...document.querySelectorAll("[data-home-providers] li > button[aria-expanded]")].find((button) => button.textContent.includes("Anthropic") && button.checkVisibility()).click()`;
-				await browser.evaluate(pressCard);
+				await browser.evaluate(pressRow);
 				await browser.wait(present(open));
 				await browser.evaluate(pressAnthropic);
 				await browser.wait(`${present(anthropic)} && !${present(open)}`);
 				await browser.wait(
 					`document.activeElement?.dataset.providersMethodStart === "oauth" && document.activeElement.closest(${JSON.stringify(anthropic)}) !== null`,
 				);
-				await browser.evaluate(pressCard);
+				await browser.evaluate(pressRow);
 				await browser.wait(`${present(open)} && !${present(anthropic)}`);
-				await browser.evaluate(pressCard);
+				await browser.evaluate(pressRow);
 				await browser.wait(`!${present(open)}`);
-				// The key's way asks for the key under the card, which says no "Waiting for you to sign in…" meanwhile.
-				await browser.evaluate(pressCard);
+				// The key's way asks for the key under the row, which says no "Waiting for you to sign in…" meanwhile.
+				await browser.evaluate(pressRow);
 				await browser.wait(present(ways));
 				await browser.evaluate(
 					`document.querySelector(${JSON.stringify(`${open} [data-providers-method-start="api_key"]`)}).click()`,
 				);
 				await browser.wait(
-					`${present(`[data-provider="openrouter"][data-state="waiting"]`)} && ${present(`[data-providers-prompt="secret"]`)}`,
+					`${present(`${row}[data-state="waiting"]`)} && ${present(`[data-providers-prompt="secret"]`)}`,
 				);
-				assert.equal(await browser.evaluate(present(`[data-provider="openrouter"] output`)), false);
+				assert.equal(await browser.evaluate(present(`${row} output`)), false);
 				if (viewport.phone) {
 					// A software keyboard can shrink just the visual viewport, covering the whole collapsed drawer.
 					await browser.size({ ...PHONE, width: 320, height: 568 });
@@ -757,7 +758,7 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 				// Opening another's ways leaves a running sign-in alone.
 				await browser.evaluate(pressAnthropic);
 				await browser.wait(present(anthropic));
-				assert.equal(await browser.evaluate(present(`[data-provider="openrouter"][data-state="waiting"]`)), true);
+				assert.equal(await browser.evaluate(present(`${row}[data-state="waiting"]`)), true);
 				// Google signs in with a key alone: its press starts it, nothing to fold.
 				await browser.evaluate(
 					`[...document.querySelectorAll("[data-home-providers] li button")].find((button) => button.textContent.includes("Google")).click()`,

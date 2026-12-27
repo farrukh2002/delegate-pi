@@ -712,16 +712,6 @@ export class SettingsManager {
 		this.save();
 	}
 
-	getRadiusIntroShown(): boolean {
-		return this.settings.radiusIntroShown === true;
-	}
-
-	setRadiusIntroShown(): void {
-		this.globalSettings.radiusIntroShown = true;
-		this.markModified("radiusIntroShown");
-		this.save();
-	}
-
 	getExtensionChangelogVersion(key: string): string | undefined {
 		return this.settings.extensionChangelogVersions?.[key];
 	}
@@ -1092,25 +1082,6 @@ export class SettingsManager {
 	setCollapseChangelog(collapse: boolean): void {
 		this.globalSettings.collapseChangelog = collapse;
 		this.markModified("collapseChangelog");
-		this.save();
-	}
-
-	getEnableAnalytics(): boolean {
-		return this.settings.enableAnalytics ?? SETTINGS_DEFAULTS.enableAnalytics;
-	}
-
-	getTrackingId(): string | undefined {
-		return this.settings.trackingId;
-	}
-
-	/** Set the analytics opt-in preference; generates a tracking identifier on first opt-in */
-	setEnableAnalytics(enabled: boolean): void {
-		this.globalSettings.enableAnalytics = enabled;
-		this.markModified("enableAnalytics");
-		if (enabled && !this.globalSettings.trackingId) {
-			this.globalSettings.trackingId = randomUUID();
-			this.markModified("trackingId");
-		}
 		this.save();
 	}
 

@@ -15,7 +15,6 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { PREFERRED_PROVIDER_IDS } from "@earendil-works/pi-ai/providers/preferred";
 import { QUERY_MAX } from "@earendil-works/pi-roam/v1";
 import { AgentTools } from "@earendil-works/pi-roam/v1/harness";
 import { BROWSER_SKIP, ids, type PageWorld, PHONE, pageWorld } from "@earendil-works/pi-roam/v1/testing";
@@ -197,12 +196,7 @@ const SESSION = "pi.sessions.session";
 const PLACE = "pi.test-places.place";
 const PROVIDER = "pi.providers.model-provider";
 const ANTHROPIC = "pi.providers.anthropic";
-const FIRST_PROVIDERS = [
-	...PREFERRED_PROVIDER_IDS.map((id) => `pi.providers.${id}`),
-	"pi.providers.amazon-bedrock",
-	"pi.providers.ant-ling",
-	ANTHROPIC,
-];
+const FIRST_PROVIDERS = ["pi.providers.amazon-bedrock", "pi.providers.ant-ling", ANTHROPIC];
 const TOOLS = "pi.tools.coding";
 const AGENT_TOOLS = `[data-things-interface="${AgentTools.name}"]`;
 const BOARD = "pi.canvas.board";

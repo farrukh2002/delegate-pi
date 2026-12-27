@@ -67,7 +67,7 @@ export async function postJsonRequest<TModel extends AnyModel>(
 					method: "POST",
 					headers:
 						providerHeadersToRecord(
-							getIdentityHeaders(model, options.identity),
+							getIdentityHeaders(options.identity),
 							{ authorization: `Bearer ${apiKey}`, "content-type": "application/json" },
 							model.headers,
 							options.headers,

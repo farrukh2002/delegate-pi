@@ -1208,7 +1208,7 @@ function createClient(
 			dangerouslyAllowBrowser: true,
 			fetch,
 			defaultHeaders: mergeHeaders(
-				getIdentityHeaders(model, identity),
+				getIdentityHeaders(identity),
 				{
 					accept: "application/json",
 					"anthropic-dangerous-direct-browser-access": "true",
@@ -1253,7 +1253,7 @@ function createClient(
 		sessionAffinityHeaders[header] = sessionId;
 	}
 	const defaultHeaders = mergeHeaders(
-		getIdentityHeaders(model, identity),
+		getIdentityHeaders(identity),
 		{
 			accept: "application/json",
 			"anthropic-dangerous-direct-browser-access": "true",

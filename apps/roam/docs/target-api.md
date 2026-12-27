@@ -9266,7 +9266,7 @@ component: HomeAppView })`, and a fresh Pi's home: at its server's start the plu
 session's agents at Pi complete and listing none) it draws the first run, one screen with the choice open: the lockup,
 the app tiles (Coding and another plugin's tile, the onboarding's Show me around; Coding asks until the other is
 pressed), Global's things around an empty slot and
-the model provider choice beside them, each provider a card that is Auth's `SignInPress`; a signed-in provider's mark
+the model provider choice beside them, each provider a row that is Auth's `SignInPress`; a signed-in provider's mark
 flies into the slot and Session defaults takes the model new
 sessions start with. While the Pi is new it offers the owner a restore from a backup (the backup plugin's
 `RestoreBackup` with its `entry`, drawn only then). Anyone else, and the owner once a provider reaches a new session,

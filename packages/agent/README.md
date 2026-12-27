@@ -232,10 +232,8 @@ const agent = new Agent({
   // Session ID for provider caching
   sessionId: "session-123",
 
-  // How requests identify the app to providers (pi-ai ClientIdentity), merged over
-  // DEFAULT_AGENT_IDENTITY ({ attribution: PI_ATTRIBUTION, client: "pi-agent-core" }: provider attribution headers name pi).
-  // Pass your app's attribution, or null to send none.
-  identity: { attribution: { name: "my-app", url: "https://my-app.example" } },
+  // How requests identify the app to providers (pi-ai ClientIdentity: the User-Agent)
+  identity: { userAgent: "short" },
 
   // Dynamic API key resolution (for expiring OAuth tokens)
   getApiKey: async (provider) => refreshToken(),

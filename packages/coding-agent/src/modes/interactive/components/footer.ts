@@ -204,7 +204,6 @@ export class FooterComponent implements Component {
 	}
 
 	private renderStatsLine(width: number): string {
-		const state = this.session.state;
 		const { usageTotals, latestCacheHitRate } = this.getSessionStats();
 		const label = (text: string) => theme.fg("dim", text);
 		const value = (text: string) => theme.fg("muted", text);
@@ -229,7 +228,8 @@ export class FooterComponent implements Component {
 		const billingLabel = getBillingLabel(this.session)?.replace(/[()]/g, "");
 		if (usageTotals.cost || billingLabel) {
 			segments.push({
-				text: theme.fg("accent", `$${usageTotals.cost.toFixed(3)}`) + (billingLabel ? label(` ${billingLabel}`) : ""),
+				text:
+					theme.fg("accent", `$${usageTotals.cost.toFixed(3)}`) + (billingLabel ? label(` ${billingLabel}`) : ""),
 				priority: 1,
 			});
 		}

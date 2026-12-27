@@ -854,8 +854,8 @@ pi.on("before_provider_headers", (event, ctx) => {
   // Add or override — e.g. a session id for gateway tracing/attribution
   event.headers["x-session-id"] = ctx.sessionManager.getSessionId();
 
-  // Drop a tracking header pi adds for this call
-  event.headers["X-OpenRouter-Title"] = null;
+  // Drop a header for this call
+  event.headers["User-Agent"] = null;
 });
 ```
 

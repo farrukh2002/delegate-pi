@@ -440,22 +440,14 @@ const models = createModels({
   identity: {
     userAgent: 'detailed',
     version: '2.1.0',
-    attribution: { name: 'my-app', url: 'https://my-app.example', categories: ['cloud-agent'] },
   },
 });
 
-await models.completeSimple(model, context, { identity: { attribution: null } });
+await models.completeSimple(model, context, { identity: { userAgent: 'short' } });
 ```
 
-- `userAgent`: `"detailed"` (default) sends `pi/<version> (<platform>; <runtime>; <arch>)`, `"short"` sends `pi`, and `{ custom: "..." }` sends the given value. On Bedrock the value is appended to the AWS SDK user agent.
+- `userAgent`: `"detailed"` (default) sends `pi/<version>`, `"short"` sends `pi`, and `{ custom: "..." }` sends the given value. On Bedrock the value is appended to the AWS SDK user agent.
 - `version`: the version in the detailed `User-Agent`. Default: the pi-ai version.
-- `client`: trailing product token of `"detailed"` and `"short"` `User-Agent` values in first-party requests, to pi.dev and its subdomains (the model catalog, Radius): one token without spaces, optionally with a version (`my-app`, `my-app/1.2`). Second- and third-party requests (other providers) never carry it. `formatUserAgent()` appends it, for an app's own requests to pi.dev. An empty string appends none. Default: `"pi-ai"`.
-- `attribution`: provider attribution headers. Absent (default) or `null` sends none; `null` also turns off attribution from a merged identity. `{ name, url, categories? }` maps to each provider's headers:
-  - OpenRouter: `HTTP-Referer: <url>` (the app's identity in OpenRouter's rankings, grouped by origin), `X-OpenRouter-Title: <name>`, and `X-OpenRouter-Categories` (comma-separated).
-  - NVIDIA NIM: `X-BILLING-INVOKE-ORIGIN: <name>` with its first letter upper-cased.
-  - OpenCode: `x-opencode-client: <name>`.
-
-  `PI_ATTRIBUTION` is pi's: `{ name: "pi", url: "https://pi.dev", categories: ["cli-agent"] }`.
 
 Identity headers are defaults below provider, model, and request headers, so configured headers win and a `null` request header removes one. Providers that send a fixed client identity, such as GitHub Copilot and Anthropic OAuth, keep it. `withClientIdentity(models, identity)` returns a wrapper of a `Models` (or `MutableModels`) whose requests use `identity` over the one the `Models` was created with, for libraries that receive a `Models` from their host. `identity` is plain JSON, so it can be persisted with other request options.
 

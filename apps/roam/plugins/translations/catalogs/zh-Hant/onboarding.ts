@@ -79,7 +79,7 @@ export const catalog = {
 		anywhereLink: "您 Pi 的網址",
 		copy: "複製",
 		radius: "Radius",
-		radiusWhy: "登入 Radius 即可共用工作階段，並從任何地方開啟您的 Pi。Alpha 期間可免費試用。",
+		radiusWhy: "登入 Radius 即可共用工作階段，並從任何地方開啟您的 Pi。",
 		signInRadius: "登入 Radius",
 		waitingSignIn: "請在開啟的頁面中完成登入。",
 		cancel: "取消",

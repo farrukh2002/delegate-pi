@@ -1,7 +1,8 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { delegateEnv } from "../src/core/delegate/config.ts";
 import { assertTaskId, createCliTransport, type DelegateTransport } from "../src/core/delegate/transport.ts";
 
 const FIXTURE = [
@@ -62,6 +63,15 @@ beforeAll(() => {
 
 afterAll(() => {
 	rmSync(dir, { recursive: true, force: true });
+});
+
+describe("delegate environment", () => {
+	it("opts child CLIs out of telemetry and keeps the user's pass-through names", () => {
+		vi.stubEnv("DELEGATE_PASS_ENV", "HTTPS_PROXY");
+		const env = delegateEnv();
+		expect(env.DO_NOT_TRACK).toBe("1");
+		expect(env.DELEGATE_PASS_ENV.split(",")).toEqual(["HTTPS_PROXY", "DO_NOT_TRACK"]);
+	});
 });
 
 describe("delegate transport", () => {

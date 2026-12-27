@@ -1,4 +1,4 @@
-import { type ClientIdentity, PI_ATTRIBUTION } from "@earendil-works/pi-ai";
+import type { ClientIdentity } from "@earendil-works/pi-ai";
 import {
 	type AssistantMessage,
 	createAssistantMessageEventStream,
@@ -1200,7 +1200,7 @@ describe("Agent", () => {
 		expect(receivedSessionId).toBe("session-def");
 	});
 
-	it("attributes requests to pi by default and merges a configured identity over it", async () => {
+	it("passes only the configured identity to requests", async () => {
 		const received: (ClientIdentity | undefined)[] = [];
 		const agent = new Agent({
 			streamFn: (_model, _context, options) => {
@@ -1214,16 +1214,9 @@ describe("Agent", () => {
 		});
 
 		await agent.prompt("hello");
-		const acme = { name: "acme", url: "https://acme.example" };
-		agent.identity = { userAgent: "short", attribution: acme };
-		await agent.prompt("hello again");
 		agent.identity = { userAgent: "short" };
-		await agent.prompt("and again");
+		await agent.prompt("hello again");
 
-		expect(received).toEqual([
-			{ attribution: PI_ATTRIBUTION, client: "pi-agent-core" },
-			{ attribution: acme, client: "pi-agent-core", userAgent: "short" },
-			{ attribution: PI_ATTRIBUTION, client: "pi-agent-core", userAgent: "short" },
-		]);
+		expect(received).toEqual([undefined, { userAgent: "short" }]);
 	});
 });

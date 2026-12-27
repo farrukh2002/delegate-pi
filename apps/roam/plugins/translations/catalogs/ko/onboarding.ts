@@ -81,8 +81,7 @@ export const catalog = {
 		anywhereLink: "내 Pi의 주소",
 		copy: "복사",
 		radius: "Radius",
-		radiusWhy:
-			"Radius로 로그인하면 세션을 공유하고 어디서든 Pi를 열 수 있습니다. 알파 기간에는 무료로 사용해 볼 수 있습니다.",
+		radiusWhy: "Radius로 로그인하면 세션을 공유하고 어디서든 Pi를 열 수 있습니다.",
 		signInRadius: "Radius로 로그인",
 		waitingSignIn: "열린 페이지에서 로그인을 완료하세요.",
 		cancel: "취소",

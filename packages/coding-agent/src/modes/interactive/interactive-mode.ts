@@ -17,7 +17,6 @@ import {
 	type Model,
 	type Usage,
 } from "@earendil-works/pi-ai/compat";
-import { compareProviders } from "@earendil-works/pi-ai/providers/preferred";
 import type {
 	AutocompleteItem,
 	AutocompleteProvider,
@@ -162,8 +161,7 @@ import { CustomEditor } from "./components/custom-editor.ts";
 import { CustomEntryComponent } from "./components/custom-entry.ts";
 import { CustomMessageComponent } from "./components/custom-message.ts";
 import { DynamicBorder } from "./components/dynamic-border.ts";
-import { EarendilAnnouncementComponent } from "./components/earendil-announcement.ts";
-import { playArmin3d, playPiLogo3d, playRadius3d } from "./components/easter-egg-3d.lazy.ts";
+import { playArmin3d, playPiLogo3d } from "./components/easter-egg-3d.lazy.ts";
 import { ExtensionEditorComponent } from "./components/extension-editor.ts";
 import { ExtensionInputComponent } from "./components/extension-input.ts";
 import { ExtensionSelectorComponent } from "./components/extension-selector.ts";
@@ -177,12 +175,10 @@ import { ModelSelectorComponent } from "./components/model-selector.ts";
 import {
 	type AuthSelectorProvider,
 	type AuthSelectorStatus,
-	formatAuthSelectorProviderStatus,
 	formatAuthSelectorProviderType,
 	OAuthSelectorComponent,
 } from "./components/oauth-selector.ts";
 import { supportsPiLogo } from "./components/pi-logo.ts";
-import { createLoginMenuSelector } from "./components/radius-login-selector.ts";
 import { ScopedModelsSelectorComponent } from "./components/scoped-models-selector.ts";
 import { SessionSelectorComponent } from "./components/session-selector.ts";
 import { SettingsSelectorComponent } from "./components/settings-selector.ts";
@@ -432,10 +428,6 @@ type LoginProviderCompletionOption = {
 	subscription?: boolean;
 };
 
-const RADIUS_LOGIN_INTRO = "Radius is a service crafted for Pi by the builders of Pi, Earendil Works";
-// The Pi to Radius intro (easter-egg-radius.ts) is off: it plays neither on startup nor through /radius.
-const RADIUS_INTRO_ENABLED = false;
-
 const AUTH_TYPE_ORDER = { oauth: 0, api_key: 1 } satisfies Record<AuthSelectorProvider["authType"], number>;
 
 function createFuzzyAutocompleteItems<T>(
@@ -470,7 +462,7 @@ function getLoginProviderCompletionOptions(
 			subscription: provider.subscription,
 		});
 	}
-	return Array.from(byId.values()).sort(compareProviders);
+	return Array.from(byId.values()).sort((a, b) => a.name.localeCompare(b.name));
 }
 
 function getLoginProviderSearchText(provider: LoginProviderCompletionOption): string {
@@ -1309,10 +1301,6 @@ export class InteractiveMode {
 
 		// Flush the completed startup state before loading the remaining syntax grammars.
 		this.ui.renderNow();
-		// The Pi to Radius morph plays once. It needs fullscreen mode, so other modes leave it for a later start.
-		if (RADIUS_INTRO_ENABLED && !this.settingsManager.getRadiusIntroShown() && this.playRadius()) {
-			this.settingsManager.setRadiusIntroShown();
-		}
 		void loadAllHighlightLanguages().then(() => {
 			if (!this.isInitialized) return;
 			this.ui.invalidate();
@@ -3460,16 +3448,6 @@ export class InteractiveMode {
 			}
 			if (text === "/arminsayshi") {
 				this.handleArminSaysHi();
-				this.editor.setText("");
-				return;
-			}
-			if (RADIUS_INTRO_ENABLED && text === "/radius") {
-				this.playRadius();
-				this.editor.setText("");
-				return;
-			}
-			if (text === "/dementedelves") {
-				this.handleDementedDelves();
 				this.editor.setText("");
 				return;
 			}
@@ -6126,7 +6104,7 @@ export class InteractiveMode {
 			}
 		}
 		// The sort is stable, so a provider's account option stays above its API key option.
-		return options.sort(compareProviders);
+		return options.sort((a, b) => a.name.localeCompare(b.name));
 	}
 
 	private async getLogoutProviderOptions(): Promise<AuthSelectorProvider[]> {
@@ -6141,7 +6119,7 @@ export class InteractiveMode {
 					subscription: provider?.auth.oauth?.isSubscription === true,
 				};
 			})
-			.sort(compareProviders);
+			.sort((a, b) => a.name.localeCompare(b.name));
 	}
 
 	private async handleLoginCommand(providerRef?: string): Promise<void> {
@@ -6179,12 +6157,6 @@ export class InteractiveMode {
 	}
 
 	private showLoginAuthTypeSelector(providerOptions?: AuthSelectorProvider[]): void {
-		// The top-level selector offers Radius directly, as its last option.
-		const radiusOption = providerOptions
-			? undefined
-			: this.getLoginProviderOptions("oauth").find((provider) => provider.id === RADIUS_PROVIDER_ID);
-		const radiusText = radiusOption ? `Sign in with ${radiusOption.name}` : undefined;
-		const radiusLabel = radiusOption ? `${radiusText}${formatAuthSelectorProviderStatus(radiusOption)}` : undefined;
 		const oauthProvider = providerOptions?.find((provider) => provider.authType === "oauth");
 		const oauthLoginLabel =
 			oauthProvider?.method && "loginLabel" in oauthProvider.method ? oauthProvider.method.loginLabel : undefined;
@@ -6200,7 +6172,6 @@ export class InteractiveMode {
 		if (availableAuthTypes.has("api_key")) {
 			options.push(apiKeyLabel);
 		}
-		if (radiusLabel) options.push(radiusLabel);
 
 		if (options.length === 0) {
 			this.showStatus("No login methods available.");
@@ -6219,37 +6190,28 @@ export class InteractiveMode {
 			? `Select authentication method for ${providerOptions[0].name}:`
 			: "Select authentication method:";
 		this.showSelector((done) => {
-			const onSelect = (option: string) => {
-				done();
-				if (radiusOption && option === radiusLabel) {
-					void this.startProviderLogin(radiusOption, () => this.showLoginAuthTypeSelector());
-					return;
-				}
-				const authType = option === subscriptionLabel ? "oauth" : "api_key";
-				if (providerOptions) {
-					const providerOption = providerOptions.find((provider) => provider.authType === authType);
-					if (providerOption) {
-						void this.startProviderLogin(providerOption, () => this.showLoginAuthTypeSelector(providerOptions));
+			const selector = new ExtensionSelectorComponent(
+				title,
+				options,
+				(option) => {
+					done();
+					const authType = option === subscriptionLabel ? "oauth" : "api_key";
+					if (providerOptions) {
+						const providerOption = providerOptions.find((provider) => provider.authType === authType);
+						if (providerOption) {
+							void this.startProviderLogin(providerOption, () =>
+								this.showLoginAuthTypeSelector(providerOptions),
+							);
+						}
+						return;
 					}
-					return;
-				}
-				this.showLoginProviderSelector(authType);
-			};
-			const onCancel = () => {
-				done();
-				this.ui.requestRender();
-			};
-			const selector =
-				radiusLabel && radiusText
-					? createLoginMenuSelector(
-							this.ui,
-							title,
-							options,
-							{ label: radiusLabel, text: radiusText },
-							onSelect,
-							onCancel,
-						)
-					: new ExtensionSelectorComponent(title, options, onSelect, onCancel);
+					this.showLoginProviderSelector(authType);
+				},
+				() => {
+					done();
+					this.ui.requestRender();
+				},
+			);
 			return { component: selector, focus: selector, dispose: () => selector.dispose() };
 		});
 	}
@@ -6294,9 +6256,8 @@ export class InteractiveMode {
 					}
 				},
 				initialSearchInput,
-				this.ui,
 			);
-			return { component: selector, focus: selector, dispose: () => selector.dispose() };
+			return { component: selector, focus: selector };
 		});
 	}
 
@@ -6355,10 +6316,8 @@ export class InteractiveMode {
 					done();
 					this.ui.requestRender();
 				},
-				undefined,
-				this.ui,
 			);
-			return { component: selector, focus: selector, dispose: () => selector.dispose() };
+			return { component: selector, focus: selector };
 		});
 	}
 
@@ -6569,7 +6528,6 @@ export class InteractiveMode {
 	private showAuthSelect(
 		dialog: LoginDialogComponent,
 		prompt: Extract<AuthPrompt, { type: "select" }>,
-		providerId: string,
 	): Promise<string> {
 		return new Promise((resolve, reject) => {
 			const restoreDialog = () => {
@@ -6592,7 +6550,6 @@ export class InteractiveMode {
 					restoreDialog();
 					reject(new Error("Login cancelled"));
 				},
-				{ description: providerId === RADIUS_PROVIDER_ID ? RADIUS_LOGIN_INTRO : undefined },
 			);
 			this.editorContainer.clear();
 			this.editorContainer.addChild(selector);
@@ -6601,10 +6558,10 @@ export class InteractiveMode {
 		});
 	}
 
-	private async showAuthPrompt(dialog: LoginDialogComponent, prompt: AuthPrompt, providerId: string): Promise<string> {
+	private async showAuthPrompt(dialog: LoginDialogComponent, prompt: AuthPrompt): Promise<string> {
 		let response: Promise<string>;
 		if (prompt.type === "select") {
-			response = this.showAuthSelect(dialog, prompt, providerId);
+			response = this.showAuthSelect(dialog, prompt);
 		} else if (prompt.type === "manual_code") {
 			response = dialog.showManualInput(prompt.message);
 		} else {
@@ -6651,7 +6608,7 @@ export class InteractiveMode {
 				method,
 				{
 					signal: dialog.signal,
-					prompt: (prompt) => this.showAuthPrompt(dialog, prompt, providerId),
+					prompt: (prompt) => this.showAuthPrompt(dialog, prompt),
 					notify: (event) => this.notifyAuthDialog(dialog, event),
 				},
 				{ getDeviceId: () => this.settingsManager.getOrCreateDeviceId() },
@@ -7306,24 +7263,6 @@ export class InteractiveMode {
 		if (playArmin3d(this.renderer)) return;
 		this.chatContainer.addChild(new Spacer(1));
 		this.chatContainer.addChild(new ArminComponent(this.ui));
-		this.ui.requestRender();
-	}
-
-	/** Plays the Pi to Radius easter egg. It offers the Radius login only when Radius is not signed in yet. */
-	private playRadius(): boolean {
-		if (this.session.modelRuntime.getProviderAuthStatus(RADIUS_PROVIDER_ID).configured) {
-			return playRadius3d(this.renderer, undefined);
-		}
-		return playRadius3d(this.renderer, () => {
-			this.handleLoginCommand(RADIUS_PROVIDER_ID).catch((error: unknown) => {
-				this.showError(`Radius login failed: ${error instanceof Error ? error.message : String(error)}`);
-			});
-		});
-	}
-
-	private handleDementedDelves(): void {
-		this.chatContainer.addChild(new Spacer(1));
-		this.chatContainer.addChild(new EarendilAnnouncementComponent());
 		this.ui.requestRender();
 	}
 

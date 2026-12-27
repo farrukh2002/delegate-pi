@@ -480,10 +480,6 @@ async function open(runtime: WorkerRuntime, sources: Sources, opening: Context):
 			storage,
 			{
 				models: () => parts.models,
-				// Every model request through the harness (runs, compaction, hooks, tools, the prompt cache refreshes that
-				// replay a request's options) ends its `User-Agent` in `pi-roam`. The attribution is pi's on purpose (Durable's
-				// default, `PI_ATTRIBUTION`): OpenRouter counts Roam's requests in pi's app and keeps that app's title.
-				identity: { client: "pi-roam" },
 				registry,
 				// The base selection is the harness's: every installed extension but the conversations' own replies, and
 				// code mode only while it is on.

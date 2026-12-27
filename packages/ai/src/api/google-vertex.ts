@@ -422,7 +422,7 @@ function buildHttpOptions(
 		}
 	}
 
-	const headers = providerHeadersToRecord(getIdentityHeaders(model, identity), model.headers, optionsHeaders);
+	const headers = providerHeadersToRecord(getIdentityHeaders(identity), model.headers, optionsHeaders);
 	if (headers) {
 		httpOptions.headers = headers;
 	}

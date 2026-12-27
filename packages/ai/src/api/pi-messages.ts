@@ -390,7 +390,7 @@ export const stream: StreamFunction<"pi-messages", PiMessagesOptions> = (
 			const response = await (options?.fetch ?? globalThis.fetch)(url, {
 				method: "POST",
 				headers: providerHeadersToRecord(
-					getIdentityHeaders(model, options?.identity),
+					getIdentityHeaders(options?.identity),
 					{
 						authorization: `Bearer ${apiKey}`,
 						accept: "text/event-stream",

@@ -14,7 +14,6 @@ export const shared = mergeConfig(
 	baseConfig,
 	defineConfig({
 		test: {
-			include: ["test/**/*.test.ts"],
 			globals: true,
 			environment: "node",
 			testTimeout: 30000,
@@ -46,5 +45,5 @@ export const shared = mergeConfig(
 
 export default mergeConfig(
 	shared,
-	defineConfig({ test: { isolate: false, exclude: [...configDefaults.exclude, ...ISOLATED], setupFiles: [SHARED_WORKER_SETUP] } }),
+	defineConfig({ test: { include: ["test/**/*.test.ts"], isolate: false, exclude: [...configDefaults.exclude, ...ISOLATED], setupFiles: [SHARED_WORKER_SETUP] } }),
 );

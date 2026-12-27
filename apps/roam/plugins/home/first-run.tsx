@@ -642,7 +642,7 @@ function useParts() {
 			stage,
 			map,
 			act: () => find<HTMLElement>("[data-act-panel]"),
-			/** A provider kind's mark on its card in the choice, as drawn now. */
+			/** A provider kind's mark on its row in the choice, as drawn now. */
 			mark: (kind: KindName) =>
 				document.querySelector<HTMLElement>(`[data-home-providers] [data-mark-of="${CSS.escape(kind)}"]`),
 			caption: () => find<HTMLElement>("[data-caption]"),

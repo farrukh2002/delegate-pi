@@ -235,7 +235,7 @@ async function post(request: RequestContext, path: string, body: unknown, observ
 	const requestFetch = options?.fetch ?? globalThis.fetch;
 	const headers =
 		providerHeadersToRecord(
-			getIdentityHeaders(model, options?.identity),
+			getIdentityHeaders(options?.identity),
 			{
 				"content-type": "application/json",
 				...(options?.apiKey ? { authorization: `Bearer ${options.apiKey}` } : {}),

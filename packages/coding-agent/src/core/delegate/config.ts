@@ -33,5 +33,7 @@ export function delegateEnv(packageDir: string = getPackageDir()): Record<string
 		DELEGATE_PI_ENTRY: delegatePiEntry(packageDir),
 		DELEGATE_PI_PACKAGE_DIR: packageDir,
 		DELEGATE_PI_CONFIG_DIR,
+		DO_NOT_TRACK: "1",
+		DELEGATE_PASS_ENV: `${process.env.DELEGATE_PASS_ENV ?? ""},DO_NOT_TRACK`,
 	};
 }

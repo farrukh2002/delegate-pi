@@ -3,7 +3,6 @@ import {
 	fauxAssistantMessage,
 	type Message,
 	type Models,
-	PI_ATTRIBUTION,
 	type SimpleStreamOptions,
 	type SystemMessage,
 } from "@earendil-works/pi-ai";
@@ -434,14 +433,13 @@ describe("generation", () => {
 		await harness.close(context);
 	});
 
-	it("attributes model requests to pi by default and merges the Harness identity over it", async () => {
+	it("passes only the Harness identity to model requests", async () => {
 		const seen: (SimpleStreamOptions["identity"] | undefined)[] = [];
 		const capture = (_context: unknown, options?: SimpleStreamOptions) => {
 			seen.push(options?.identity);
 			return fauxAssistantMessage("ok");
 		};
-		const acme = { name: "acme", url: "https://acme.example" };
-		for (const identity of [undefined, { userAgent: "short" as const, attribution: acme }]) {
+		for (const identity of [undefined, { userAgent: "short" as const }]) {
 			const setup = chatSetup();
 			setup.identity = identity;
 			setup.faux.setResponses([capture]);
@@ -450,10 +448,7 @@ describe("generation", () => {
 			await (await root.submit({ type: "input", content: "hi" }, context)).wait(context);
 			await harness.close(context);
 		}
-		expect(seen).toEqual([
-			{ attribution: PI_ATTRIBUTION, client: "pi-durable" },
-			{ attribution: acme, client: "pi-durable", userAgent: "short" },
-		]);
+		expect(seen).toEqual([{}, { userAgent: "short" }]);
 	});
 
 	// Regression coverage for #10424.

@@ -107,13 +107,9 @@ A stored API-key credential can include an `env` object. Its values take priorit
 
 ### Radius
 
-Radius is a service crafted for Pi by the builders of Pi, Earendil Works. It provides a customizable AI gateway with organization-level controls and analytics built in, and artifacts for sharing what you create with Pi.
+Radius is an AI gateway. Run `/login radius` in Pi to add it as a provider. Its models appear in `/model` like any other provider's.
 
-To get started, run `/login radius` in Pi. This adds Radius as a provider, and its models appear in `/model` like any other provider's.
-
-Radius also has an MCP server, so Pi can manage Radius for you.
-
-Radius is currently in early alpha and evolving quickly. See [radius.earendil.com](https://radius.earendil.com) for more.
+Radius also has an MCP server.
 
 Pi tries the model from a resumed session first, then your saved `/model` choice. If neither is available, Pi asks Radius for your account’s recommended model. Pi caches the model list, not the recommendation. If the catalog can't be refreshed, Pi uses its built-in default when available.
 

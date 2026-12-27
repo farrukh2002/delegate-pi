@@ -1,5 +1,5 @@
 // Radius's sign-in (`RadiusSignIn` from `/v1/web/radius`): the Pi's Radius sign-in for a card another plugin draws (Home's
-// Radius card, the tour's anywhere step), so no other plugin drives the Radius thing. Auth's sign-in press runs the
+// Radius row, the tour's anywhere step), so no other plugin drives the Radius thing. Auth's sign-in press runs the
 // sign-in, then the Radius thing takes it over (`signIn`: the sign-in only; Radius makes its models provider as it
 // always does). A failure says why under the card. While the Radius thing loads (or for someone who can't manage it)
 // the card is drawn with a press that can't start; with no Radius thing in the Pi, nothing.

@@ -11,10 +11,6 @@
     "lastChangelogVersion": {
       "type": "string"
     },
-    "radiusIntroShown": {
-      "type": "boolean",
-      "description": "The Pi to Radius startup animation has played; remove to play it again."
-    },
     "extensionChangelogVersions": {
       "type": "object",
       "patternProperties": {
@@ -295,15 +291,6 @@
       "type": "boolean",
       "description": "Show the condensed changelog after update; use /changelog for the full changelog.",
       "default": false
-    },
-    "enableAnalytics": {
-      "type": "boolean",
-      "description": "Opt in to analytics data sharing.",
-      "default": false
-    },
-    "trackingId": {
-      "type": "string",
-      "description": "Analytics tracking identifier, generated when analytics is enabled."
     },
     "packages": {
       "type": "array",

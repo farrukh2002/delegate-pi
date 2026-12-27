@@ -691,11 +691,7 @@ answer before This device's old daemon has exited. A request or tool looking up 
 new `MachineEnvs` entry with the call's context and checks that the machine is still live with Work before using it.
 A missing entry of another kind gives no environment without waiting: its plugin may not be installed.
 
-Every model request through the harness names Pi Roam: `runtime.ts` opens Durable with
-`identity: { client: "pi-roam" }` (pi-ai's
-`ClientIdentity`), so its `User-Agent` ends in `pi-roam`. The provider attribution is pi's on purpose (Durable's default,
-`PI_ATTRIBUTION`): OpenRouter groups apps by the origin of `HTTP-Referer` and takes the app's title from
-`X-OpenRouter-Title`, so Roam's requests count in pi's app and leave its name as it is. A secret's
+A secret's
 value never reaches the worker; a login gives it request auth, in memory, for model requests only. The providers
 plugin's own model providers compose their models with their configuration on the server (the account's
 composition, each composed model with a revision, each composition with a `defined` mark its `ModelProviderModels`

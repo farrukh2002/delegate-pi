@@ -11,8 +11,8 @@ apps and the Pi's models, laid out as the first run left them. It is the Pi's de
 - **The Pi Roam intro**: pi.dev's block logo assembling, then settling into the page's own lockup ("Pi ROAM" with
   "Craft anything, with anyone, anywhere"), before the first run.
 - **The first run**: one screen, the choice open from the start: the app tiles (Coding, Show me around), Coding
-  asking, Global's things around an empty slot and the model provider choice beside them (Radius and OpenRouter first,
-  then the common providers and All model providers); a signed-in provider's mark flies into the slot, Global's things
+  asking, Global's things around an empty slot and the model provider choice beside them (the common
+  providers, then All model providers); a signed-in provider's mark flies into the slot, Global's things
   come in, and Connected lists Global's model providers (Add more providers, for whoever may make one, and Continue),
   and once the Pi is signed in to Radius asks to open this Pi from anywhere (Radius's remote access, a switch, off:
   a sign-in leaves it off, as it opens the Pi to the owner's Radius account);
@@ -50,9 +50,9 @@ Home is what `/` shows while it is the Pi's default app, and an app among the ot
   phone a drawer; Coding's tile reopens it), "Moving from another Pi? Restore it from a backup" at the
   foot. Show me around (the onboarding's tile, the owner's) is lit from the start and opens the tour's coding track when
   pressed, whose first step is adding a provider. Without
-  the onboarding plugin Coding stands alone. Not every provider needs a card: All model providers lists
-  every kind. A provider with several ways to sign in (its browser, an API key) opens them inside its card when
-  pressed: pick one, or press the card again (or Escape) to fold them (opening another provider folds them too); one with a single way starts it at once. Once a
+  the onboarding plugin Coding stands alone. Not every provider has a row: All model providers lists
+  every kind. A provider with several ways to sign in (its browser, an API key) opens them inside its row when
+  pressed: pick one, or press the row again (or Escape) to fold them (opening another provider folds them too); one with a single way starts it at once. Once a
   provider is there, Connected lists it: add more or Continue, then pick the model new sessions start with and Continue
   into Coding. On a phone, the button below the map (Connected, then Session defaults) reopens that step.
 - **Coming back:** "Welcome, <name>", the two tiles where they were (Coding, Show me around), and Models. On a

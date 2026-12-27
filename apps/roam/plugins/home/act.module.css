@@ -104,11 +104,10 @@
 	display: flex;
 	flex-direction: column;
 	gap: var(--semantic-dimension-space-gap-medium);
-	/* The provider card's glow extends beyond the rows; it must not make the drawer scroll sideways. */
 	overflow-x: hidden;
 	overflow-y: auto;
 	overscroll-behavior: contain;
-	/* Make room in the scroller for the cards' keyboard rings. */
+	/* Make room in the scroller for the rows' keyboard rings. */
 	margin-inline: calc(-1 * var(--semantic-dimension-space-padding-small));
 	padding: var(--semantic-dimension-space-padding-small);
 }
@@ -117,7 +116,7 @@
 	flex-shrink: 0;
 }
 
-/* Radius and OpenRouter (three 3rem rows), plus a glimpse of the next row. */
-.sheetBody[data-featured] {
+/* Three 3rem rows, plus a glimpse of the next row. */
+.sheetBody[data-short] {
 	max-block-size: 12rem;
 }

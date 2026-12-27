@@ -149,7 +149,7 @@ function HomeDrawer({ drawer, ...props }: ActProps & { readonly drawer: ActDrawe
 function ActPopup({ name, head, sheet, children }: ActProps) {
 	const { t } = useMessages(messages);
 	const scope = useOverlayCommandScope();
-	// Short phones start with the featured cards in view. All rows scroll into reach at either size.
+	// Short phones start with the first rows in view. All rows scroll into reach at either size.
 	const [expanded, setExpanded] = useState(() => matchMedia("(min-height: 48rem)").matches);
 	const title = useRef<HTMLHeadingElement>(null);
 	const previous = useRef(name);
@@ -180,11 +180,7 @@ function ActPopup({ name, head, sheet, children }: ActProps) {
 						</IconButton>
 					) : null}
 				</div>
-				<div
-					className={styles.sheetBody}
-					data-featured={sheet === "sizes" && !expanded ? "" : undefined}
-					key={name}
-				>
+				<div className={styles.sheetBody} data-short={sheet === "sizes" && !expanded ? "" : undefined} key={name}>
 					{children}
 				</div>
 			</CommandScopeProvider>

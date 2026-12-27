@@ -163,10 +163,7 @@ describe("the catalog", () => {
 		assert.equal(request?.url.pathname, "/api/models/providers/anthropic");
 		assert.equal(request?.url.searchParams.get("types"), "chat,image,classifier");
 		assert.equal(request?.url.searchParams.get("pi-version"), PI_AI_VERSION);
-		assert.equal(
-			request?.headers["user-agent"],
-			formatUserAgent({ userAgent: "detailed", version: PI_AI_VERSION, client: "pi-roam" }),
-		);
+		assert.equal(request?.headers["user-agent"], formatUserAgent({ userAgent: "detailed", version: PI_AI_VERSION }));
 	});
 
 	it("puts a catalog's model in the place of the shipped model of its id", async () => {

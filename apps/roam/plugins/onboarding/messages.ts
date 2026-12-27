@@ -81,8 +81,7 @@ export const messages = onboardingPlugin.messages({
 		anywhereLink: "Your Pi's address",
 		copy: "Copy",
 		radius: "Radius",
-		radiusWhy:
-			"Sign in with Radius to share sessions and open your Pi from anywhere. It's free to try while in alpha.",
+		radiusWhy: "Sign in with Radius to share sessions and open your Pi from anywhere.",
 		signInRadius: "Sign in with Radius",
 		waitingSignIn: "Finish signing in in the page that opened.",
 		cancel: "Cancel",
