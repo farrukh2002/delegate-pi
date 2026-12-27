@@ -15,9 +15,13 @@ export const CUT_MAX_CHARS = 8000;
 export const CUT_LINE_CHARS = 400;
 const CUT_HEAD_LINES = 40;
 const CUT_TAIL_LINES = 30;
+const QUERY_MAX_REFS = 8;
+const QUERY_HEAD_CHARS = 80;
+const QUERY_WINDOW_CHARS = 160;
+const QUERY_MAX_WINDOWS = 2;
 
 const RECALL_DESCRIPTION =
-	"Old tool outputs, long write/edit texts and the middle of long command outputs are removed from the context to save space. Each removed item shows a marker with a ref. recall(ref) returns the exact original text at once, without running anything. When you need the exact content of a removed item, call recall instead of running the tool again. Run the tool again only when the content may have changed since then (for example, a file edited later or a command whose output changes).";
+	"Old tool outputs, long write/edit texts and the middle of long command outputs are removed from the context to save space. Each removed item shows a marker with a ref. recall(ref) returns the exact original text at once, without running anything. recall(query) lists up to 8 removed items that contain every word of the query, with a preview of each match and its ref; call recall with one of those refs for its full text. When you need the exact content of a removed item, call recall instead of running the tool again. Run the tool again only when the content may have changed since then (for example, a file edited later or a command whose output changes).";
 
 export type RecallStore = Map<string, string[]>;
 
@@ -129,6 +133,39 @@ export function pruneContext(messages: AgentMessage[], store: RecallStore, cut: 
 	}
 }
 
+export function searchStore(store: RecallStore, query: string): string {
+	const words = query.split(/\s+/).filter(Boolean);
+	if (words.length === 0) return "The query has no words.";
+	const patterns = words.map((word) => new RegExp(word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "iu"));
+	const hits: string[] = [];
+	for (const [ref, texts] of store) {
+		const text = texts.join("\n\n");
+		if (!patterns.every((pattern) => pattern.test(text))) continue;
+		if (hits.length >= QUERY_MAX_REFS) break;
+		hits.push([`${ref} · ${clip(text.slice(0, QUERY_HEAD_CHARS))}`, ...previews(text, patterns)].join("\n"));
+	}
+	if (hits.length === 0) return `No removed item contains all of: ${words.join(", ")}.`;
+	return `${hits.length} of ${store.size} removed items contain all of: ${words.join(", ")}\n${hits.join("\n")}\nrecall({"ref":"<ref>"}) returns the full text of one item.`;
+}
+
+function previews(text: string, patterns: RegExp[]): string[] {
+	const shown: Array<[number, number]> = [];
+	const lines: string[] = [];
+	for (const pattern of patterns) {
+		const match = pattern.exec(text);
+		if (!match || shown.some(([low, high]) => match.index >= low && match.index < high)) continue;
+		const start = Math.max(0, match.index - QUERY_WINDOW_CHARS / 2);
+		shown.push([start, start + QUERY_WINDOW_CHARS]);
+		lines.push(`  …${clip(text.slice(start, start + QUERY_WINDOW_CHARS))}…`);
+		if (lines.length >= QUERY_MAX_WINDOWS) break;
+	}
+	return lines;
+}
+
+function clip(text: string): string {
+	return text.replace(/\s+/g, " ").trimEnd();
+}
+
 export function createContextPruneExtension(): ExtensionFactory {
 	return (pi: ExtensionAPI) => {
 		if (process.env.PI_CONTEXT_PRUNE === "0") return;
@@ -178,10 +215,32 @@ export function createContextPruneExtension(): ExtensionFactory {
 			name: RECALL_TOOL_NAME,
 			label: RECALL_TOOL_NAME,
 			description: RECALL_DESCRIPTION,
-			parameters: Type.Object({ ref: Type.String({ description: "The ref shown in the removed-item marker" }) }),
+			parameters: Type.Object({
+				ref: Type.Optional(
+					Type.String({ description: "The ref shown in a removed-item marker. Returns its exact original text." }),
+				),
+				query: Type.Optional(
+					Type.String({
+						maxLength: 200,
+						description:
+							"Words that must all occur in a removed item. Lists the matching items with a preview of each match and its ref.",
+					}),
+				),
+			}),
 			async execute(_toolCallId, params) {
-				const texts = store.get(params.ref);
-				const text = texts ? texts.join("\n\n") : `No removed item has the ref ${params.ref}.`;
+				const { ref, query } = params;
+				if (query !== undefined && ref === undefined) {
+					return { content: [{ type: "text", text: searchStore(store, query) }], details: undefined };
+				}
+				if (ref === undefined || query !== undefined) {
+					return {
+						content: [{ type: "text", text: "Pass either ref or query, not both." }],
+						details: undefined,
+						isError: true,
+					};
+				}
+				const texts = store.get(ref);
+				const text = texts ? texts.join("\n\n") : `No removed item has the ref ${ref}.`;
 				return { content: [{ type: "text", text }], details: undefined };
 			},
 		});

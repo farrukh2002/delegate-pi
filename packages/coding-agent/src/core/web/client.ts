@@ -31,6 +31,8 @@ export interface WebEngineGitIndexOptions extends WebEngineStatusOptions {}
 
 export interface WebEngineGitSearchOptions extends WebEngineStatusOptions {}
 
+export interface WebEngineGitQueryOptions extends WebEngineStatusOptions {}
+
 export interface WebEngineGitReadOptions extends WebEngineStatusOptions {}
 
 export interface WebEngineStatus {
@@ -223,6 +225,35 @@ export interface WebEngineGitSearchResult {
 	truncated: boolean;
 }
 
+export interface WebEngineGitQueryRequest {
+	indexId: string;
+	query: string;
+	path?: string;
+	maxResults?: number;
+	maxPassageBytes?: number;
+	maxOutputBytes?: number;
+}
+
+export type WebEngineGitQueryStatus = "ok" | "empty";
+
+export type WebEngineGitQueryPassage = {
+	path: string;
+	revision: string | null;
+	score: number;
+	startLine: number;
+	endLine: number;
+	text: string;
+};
+
+export interface WebEngineGitQueryResult {
+	indexId: string;
+	query: string;
+	status: WebEngineGitQueryStatus;
+	passages: WebEngineGitQueryPassage[];
+	partial: boolean;
+	truncated: boolean;
+}
+
 export interface WebEngineGitReadRequest {
 	indexId: string;
 	path: string;
@@ -316,6 +347,7 @@ type RequestOperation =
 	| { operation: "web_fetch"; params: WebEngineFetchRequest }
 	| { operation: "git_index"; params: WebEngineGitIndexRequest }
 	| { operation: "git_search"; params: WebEngineGitSearchRequest }
+	| { operation: "git_query"; params: WebEngineGitQueryRequest }
 	| { operation: "git_read"; params: WebEngineGitReadRequest };
 
 type OutgoingFrame =
@@ -354,6 +386,13 @@ type OutgoingFrame =
 			operation: "git_search";
 			timeoutMs: number;
 			params: WebEngineGitSearchRequest;
+	  }
+	| {
+			type: "request";
+			id: string;
+			operation: "git_query";
+			timeoutMs: number;
+			params: WebEngineGitQueryRequest;
 	  }
 	| {
 			type: "request";
@@ -409,6 +448,13 @@ export class WebEngineClient {
 		options: WebEngineGitSearchOptions = {},
 	): Promise<WebEngineGitSearchResult> {
 		return this.request({ operation: "git_search", params }, parseGitSearchResult, options);
+	}
+
+	gitQuery(
+		params: WebEngineGitQueryRequest,
+		options: WebEngineGitQueryOptions = {},
+	): Promise<WebEngineGitQueryResult> {
+		return this.request({ operation: "git_query", params }, parseGitQueryResult, options);
 	}
 
 	gitRead(params: WebEngineGitReadRequest, options: WebEngineGitReadOptions = {}): Promise<WebEngineGitReadResult> {
@@ -720,6 +766,8 @@ function requestFrame(id: string, request: RequestOperation, timeoutMs: number):
 			return { type: "request", id, operation: "git_index", timeoutMs, params: request.params };
 		case "git_search":
 			return { type: "request", id, operation: "git_search", timeoutMs, params: request.params };
+		case "git_query":
+			return { type: "request", id, operation: "git_query", timeoutMs, params: request.params };
 		case "git_read":
 			return { type: "request", id, operation: "git_read", timeoutMs, params: request.params };
 	}
@@ -1303,6 +1351,75 @@ function parseGitSearchStatus(value: unknown): WebEngineGitSearchStatus {
 			return value;
 		default:
 			throw new WebEngineError("protocol_error", "Web engine Git search result has an invalid status");
+	}
+}
+
+function parseGitQueryResult(value: unknown): WebEngineGitQueryResult {
+	if (!isRecord(value)) {
+		throw new WebEngineError("protocol_error", "Web engine Git query result is not an object");
+	}
+	const indexId = parseGitIndexId(value.indexId);
+	const query = parseGitQuery(value.query);
+	const status = parseGitQueryStatus(value.status);
+	if (!Array.isArray(value.passages) || value.passages.length > 50) {
+		throw new WebEngineError("protocol_error", "Web engine Git query result has invalid passages");
+	}
+	const passages = value.passages.map(parseGitQueryPassage);
+	if (status === "ok" && passages.length === 0) {
+		throw new WebEngineError("protocol_error", "Web engine Git query result has no passages for an ok status");
+	}
+	if (status === "empty" && passages.length > 0) {
+		throw new WebEngineError("protocol_error", "Web engine Git query result has passages for an empty status");
+	}
+	if (typeof value.partial !== "boolean") {
+		throw new WebEngineError("protocol_error", "Web engine Git query result has no partial flag");
+	}
+	if (typeof value.truncated !== "boolean") {
+		throw new WebEngineError("protocol_error", "Web engine Git query result has no truncation flag");
+	}
+	return { indexId, query, status, passages, partial: value.partial, truncated: value.truncated };
+}
+
+function parseGitQueryPassage(value: unknown): WebEngineGitQueryPassage {
+	if (!isRecord(value)) {
+		throw new WebEngineError("protocol_error", "Web engine Git query result has an invalid passage");
+	}
+	const startLine = parseGitPositiveInteger(value.startLine, "start line");
+	const endLine = parseGitCount(value.endLine, "end line");
+	const text = value.text;
+	if (
+		typeof text !== "string" ||
+		text.length === 0 ||
+		Buffer.byteLength(text) > 4_096 ||
+		startLine > endLine ||
+		text.split("\n").length !== endLine - startLine + 1
+	) {
+		throw new WebEngineError(
+			"protocol_error",
+			"Web engine Git query result passage has an invalid text or line range",
+		);
+	}
+	const score = value.score;
+	if (typeof score !== "number" || !Number.isFinite(score) || score < 0) {
+		throw new WebEngineError("protocol_error", "Web engine Git query result passage has an invalid score");
+	}
+	return {
+		path: parseGitPath(value.path),
+		revision: parseGitNullableObjectId(value.revision, "revision"),
+		score,
+		startLine,
+		endLine,
+		text,
+	};
+}
+
+function parseGitQueryStatus(value: unknown): WebEngineGitQueryStatus {
+	switch (value) {
+		case "ok":
+		case "empty":
+			return value;
+		default:
+			throw new WebEngineError("protocol_error", "Web engine Git query result has an invalid status");
 	}
 }
 

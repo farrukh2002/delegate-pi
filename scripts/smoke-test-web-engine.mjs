@@ -61,7 +61,7 @@ try {
 			shutdownHandlers.push(handler);
 		},
 	});
-	const toolNames = ["http_request", "web_search", "web_fetch", "git_index", "git_search", "git_read"];
+	const toolNames = ["http_request", "web_search", "web_fetch", "git_index", "git_search", "git_query", "git_read"];
 	assert.deepEqual([...tools.keys()], [...toolNames, "web_tools"]);
 	const tool = tools.get("http_request");
 	const searchTool = tools.get("web_search");
@@ -141,8 +141,16 @@ try {
 	const line = '日\\"'.repeat(200);
 	const path = "long.txt";
 	writeFileSync(join(repo, path), line);
+	writeFileSync(join(repo, "notes.md"), "Rotate the WAL segment after flush.\n");
 	const index = await client.gitIndex({ source: repo });
 	assert.equal(index.status, "ok");
+	const ranked = await client.gitQuery({ indexId: index.indexId, query: "wal segment" });
+	assert.equal(ranked.status, "ok");
+	assert.deepEqual(
+		ranked.passages.map((passage) => passage.path),
+		["notes.md"],
+	);
+	assert.equal(ranked.passages[0].text, "Rotate the WAL segment after flush.");
 	const read = { indexId: index.indexId, path, maxOutputBytes: 1_024 };
 	const first = await client.gitRead(read);
 	assert.equal(first.truncated, true);
@@ -201,7 +209,7 @@ try {
 	assert.equal(requestCount, countBeforeApproval + 1);
 	await client.close();
 	await assert.rejects(client.status(), { code: "closed" });
-	console.log(`pi-web ${status.engineVersion}: native HTTP, page extraction, Git paging, Pi tools, approval, limits, redaction, and shutdown passed`);
+	console.log(`pi-web ${status.engineVersion}: native HTTP, page extraction, Git paging and ranked passages, Pi tools, approval, limits, redaction, and shutdown passed`);
 } finally {
 	await Promise.all(shutdownHandlers.map((handler) => handler()));
 	await client.close();

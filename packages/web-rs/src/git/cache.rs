@@ -11,7 +11,7 @@ use serde_json::Value;
 use super::params::valid_index_id;
 use crate::protocol::ErrorCode;
 
-pub(super) const FORMAT_VERSION: u64 = 2;
+pub(super) const FORMAT_VERSION: u64 = 3;
 pub(super) const MAX_INDEX_BYTES: u64 = 536_870_912;
 const MAX_CACHE_BYTES: u64 = 2_147_483_648;
 const MAX_CACHE_INDEXES: usize = 32;

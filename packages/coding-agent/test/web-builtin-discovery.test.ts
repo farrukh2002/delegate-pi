@@ -49,7 +49,7 @@ describe("built-in native web tool discovery", () => {
 		expect(fetchTool?.sourceInfo.source).toBe("builtin");
 		expect(fetchTool?.definition.name).toBe("web_fetch");
 		expect(fetchTool?.definition.promptSnippet).toBeTruthy();
-		for (const name of ["git_index", "git_search", "git_read"]) {
+		for (const name of ["git_index", "git_search", "git_query", "git_read"]) {
 			const gitTool = result.extensions[0].tools.get(name);
 			expect(gitTool?.sourceInfo.source).toBe("builtin");
 			expect(gitTool?.definition.name).toBe(name);

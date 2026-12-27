@@ -61,8 +61,10 @@ function summaryLabel(summary: WebToolSummary): Label {
 			return summary.status === "ok"
 				? { text: `Repository indexed · ${plural(summary.filesIndexed, "file")}`, tone: "success" }
 				: { text: `Repository partly indexed · ${plural(summary.filesIndexed, "file")}`, tone: "warning" };
-		case "git_search": {
-			const base = summary.status === "ok" ? `Found ${plural(summary.count, "match", "matches")}` : "No matches";
+		case "git_search":
+		case "git_query": {
+			const [one, many] = summary.kind === "git_search" ? ["match", "matches"] : ["passage", "passages"];
+			const base = summary.status === "ok" ? `Found ${plural(summary.count, one, many)}` : `No ${many}`;
 			const notes = [summary.partial ? "partial index" : "", summary.truncated ? "truncated" : ""].filter(Boolean);
 			return {
 				text: [base, ...notes].join(" · "),

@@ -6,7 +6,7 @@ use crate::http::HttpHandler;
 use crate::protocol::{ErrorCode, ENGINE_VERSION, PROTOCOL_VERSION};
 use crate::search::SearchHandler;
 
-const OPERATIONS: [&str; 7] = ["status", "http_request", "web_search", "web_fetch", "git_index", "git_search", "git_read"];
+const OPERATIONS: [&str; 8] = ["status", "http_request", "web_search", "web_fetch", "git_index", "git_search", "git_query", "git_read"];
 
 pub struct WebHandler {
     http: HttpHandler,
@@ -35,7 +35,7 @@ impl OperationHandler for WebHandler {
             "http_request" => self.http.start(params),
             "web_search" => self.search.start(params),
             "web_fetch" => self.http.start_fetch(params),
-            "git_index" | "git_search" | "git_read" => self.git.start(operation, params),
+            "git_index" | "git_search" | "git_query" | "git_read" => self.git.start(operation, params),
             _ => Box::pin(async { OperationOutcome::Error(ErrorCode::UnsupportedOperation) }),
         }
     }

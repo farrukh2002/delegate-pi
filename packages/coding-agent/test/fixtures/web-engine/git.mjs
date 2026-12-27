@@ -10,6 +10,7 @@ const requestLog = process.env.PI_WEB_TEST_REQUEST_LOG;
 const errorCode = process.env.PI_WEB_TEST_GIT_ERROR_CODE;
 const indexResultText = process.env.PI_WEB_TEST_GIT_INDEX_RESULT;
 const searchResultText = process.env.PI_WEB_TEST_GIT_SEARCH_RESULT;
+const queryResultText = process.env.PI_WEB_TEST_GIT_QUERY_RESULT;
 const readResultText = process.env.PI_WEB_TEST_GIT_READ_RESULT;
 const INDEX_ID = "0123456789abcdef".repeat(4);
 const COMMIT = "b".repeat(40);
@@ -82,6 +83,26 @@ function defaultReadResult(message) {
 	};
 }
 
+function defaultQueryResult(message) {
+	return {
+		indexId: message.params?.indexId ?? INDEX_ID,
+		query: message.params?.query ?? "answer",
+		status: "ok",
+		passages: [
+			{
+				path: "src/lib.rs",
+				revision: null,
+				score: 1.5,
+				startLine: 1,
+				endLine: 2,
+				text: "// answer\npub fn answer() -> u32 { 42 }",
+			},
+		],
+		partial: false,
+		truncated: false,
+	};
+}
+
 ready();
 readFrames((message) => {
 	if (message.type === "shutdown") process.exit(0);
@@ -95,12 +116,13 @@ readFrames((message) => {
 	if (holdFirst && index === 0) return;
 	const respond = () => {
 		if (message.operation === "status") {
-			frame(statusResult(message.id, undefined, ["status", "git_index", "git_search", "git_read"]));
+			frame(statusResult(message.id, undefined, ["status", "git_index", "git_search", "git_query", "git_read"]));
 			return;
 		}
 		if (
 			message.operation !== "git_index" &&
 			message.operation !== "git_search" &&
+			message.operation !== "git_query" &&
 			message.operation !== "git_read"
 		) {
 			frame({ type: "error", id: message.id, code: "unsupported_operation", message: "Unsupported operation" });
@@ -115,13 +137,17 @@ readFrames((message) => {
 				? indexResultText
 				: message.operation === "git_search"
 					? searchResultText
-					: readResultText;
+					: message.operation === "git_query"
+						? queryResultText
+						: readResultText;
 		const result =
 			message.operation === "git_index"
 				? defaultIndexResult(message)
 				: message.operation === "git_search"
 					? defaultSearchResult(message)
-					: defaultReadResult(message);
+					: message.operation === "git_query"
+						? defaultQueryResult(message)
+						: defaultReadResult(message);
 		frame({ type: "result", id: message.id, result: override ? JSON.parse(override) : result });
 	};
 	const delay = delays[index];

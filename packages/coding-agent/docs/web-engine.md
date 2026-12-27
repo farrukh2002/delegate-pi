@@ -2,7 +2,7 @@
 
 ## Current scope
 
-`pi-web` is a Linux-only Rust helper. `WebEngineClient` starts it on demand and reuses the process until its owner closes it. It uses local pipes, not MCP or an HTTP server. Stage 1 provides the engine lifecycle and protocol. Stage 2 adds the [native HTTP/API operation](web-http.md) and the built-in `http_request` tool. Stage 3 adds [key-free web search](web-search.md) through `web_search`. Stage 4 adds [page retrieval and readable content extraction](web-fetch.md) through `web_fetch`. Stage 5 adds [repository indexing, search, and reads](web-git.md) through `git_index`, `git_search`, and `git_read`. The built-in `web` extension owns the client and closes it on session shutdown, replacement, or reload. No process starts until the tool is used.
+`pi-web` is a Linux-only Rust helper. `WebEngineClient` starts it on demand and reuses the process until its owner closes it. It uses local pipes, not MCP or an HTTP server. Stage 1 provides the engine lifecycle and protocol. Stage 2 adds the [native HTTP/API operation](web-http.md) and the built-in `http_request` tool. Stage 3 adds [key-free web search](web-search.md) through `web_search`. Stage 4 adds [page retrieval and readable content extraction](web-fetch.md) through `web_fetch`. Stage 5 adds [repository indexing, search, and reads](web-git.md) through `git_index`, `git_search`, and `git_read`. Stage 6 adds ranked passage search over the same index through `git_query`. The built-in `web` extension owns the client and closes it on session shutdown, replacement, or reload. No process starts until the tool is used.
 
 By default, the model sees one tool, `web_tools`. It calls an existing operation with `operation` and `args`, for example `{"operation":"web_fetch","args":{"url":"https://example.com/","maxOutputBytes":1800}}`. Set `describe: true` to get the inputs and guidance for one operation without running it. Neither call changes the tool declarations or system prompt. This keeps the prompt prefix stable for cache reuse. The gateway uses the existing input validation, tool hooks, and HTTP approval rules.
 
@@ -35,7 +35,7 @@ Requests may include an optional `params` value. `status` ignores it. All other 
 The `status` operation returns the engine version, protocol version, and supported operations:
 
 ```json
-{"type":"result","id":"1","result":{"engineVersion":"0.1.0","protocolVersion":1,"operations":["status","http_request","web_search","web_fetch","git_index","git_search","git_read"]}}
+{"type":"result","id":"1","result":{"engineVersion":"0.1.0","protocolVersion":1,"operations":["status","http_request","web_search","web_fetch","git_index","git_search","git_query","git_read"]}}
 ```
 
 An accepted request receives exactly one terminal `result` or `error` frame. Error messages must not include the raw input frame or environment values.

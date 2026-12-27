@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Added
+
+- Added `git_query` to the Linux [native web tools](docs/web-git.md): ranked passages for a question in plain words over a Git index, with a score and a line range for each passage. Git indexes from an earlier format version return `index_incompatible`; re-run `git_index` to rebuild one.
+- Added a `query` mode to the `recall` tool of context prune. It lists the removed items that contain every word of the query, with a preview of each match and its ref.
+
 ## [1.12.0] - 2026-12-25
 
 ### Changed

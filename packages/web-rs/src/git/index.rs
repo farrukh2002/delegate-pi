@@ -1,17 +1,24 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, VecDeque};
+use std::ops::Range;
 use std::path::Path;
 
 use grep_matcher::Matcher;
 use grep_regex::RegexMatcherBuilder;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use tantivy::collector::DocSetCollector;
-use tantivy::query::{AllQuery, BooleanQuery, Occur, Query, TermQuery};
+use tantivy::collector::{DocSetCollector, TopDocs};
+use tantivy::query::{
+    AllQuery, BooleanQuery, BoostQuery, Occur, Query, TermQuery, TermSetQuery,
+};
 use tantivy::schema::{
     Field, IndexRecordOption, Schema, SchemaBuilder, TantivyDocument, TextFieldIndexing,
     TextOptions, Value as _,
 };
-use tantivy::tokenizer::NgramTokenizer;
+use tantivy::snippet::SnippetGenerator;
+use tantivy::tokenizer::{
+    LowerCaser, NgramTokenizer, SimpleTokenizer, TextAnalyzer, Token, TokenFilter, TokenStream,
+    Tokenizer,
+};
 use tantivy::{Index, IndexWriter, Searcher, Term};
 
 use super::bounded_directory::BoundedDirectory;
@@ -20,7 +27,9 @@ use crate::protocol::ErrorCode;
 
 const TRIGRAM_TOKENIZER: &str = "trigram";
 const TRIGRAM_GRAM: usize = 3;
+const CODE_TOKENIZER: &str = "code";
 const SNIPPET_BYTES: usize = 512;
+const PASSAGE_BYTES: usize = 600;
 const WRITER_MEMORY_BYTES: usize = 15_000_000;
 const MATCHER_SIZE_LIMIT: usize = 10 * 1024 * 1024;
 const MATCHER_NEST_LIMIT: u32 = 100;
@@ -35,6 +44,7 @@ struct Fields {
     path: Field,
     revision: Field,
     content: Field,
+    terms: Field,
 }
 
 pub(super) fn build_index(
@@ -55,6 +65,7 @@ pub(super) fn build_index(
         NgramTokenizer::new(TRIGRAM_GRAM, TRIGRAM_GRAM, false)
             .map_err(|_| ErrorCode::RepositoryError)?,
     );
+    index.tokenizers().register(CODE_TOKENIZER, code_tokenizer());
     let mut writer: IndexWriter =
         index
             .writer_with_num_threads(1, WRITER_MEMORY_BYTES)
@@ -69,6 +80,7 @@ pub(super) fn build_index(
             document.add_text(fields.revision, revision);
         }
         document.add_text(fields.content, &file.content);
+        document.add_text(fields.terms, &file.content);
         writer
             .add_document(document)
             .map_err(|_| storage_error(&guard))?;
@@ -195,6 +207,113 @@ pub(super) fn search_index(
         result.results.pop();
         result.truncated = true;
         result.status = if result.results.is_empty() { "empty" } else { "ok" };
+    }
+}
+
+pub(super) fn query_index(
+    dir: &Path,
+    params: Value,
+    partial: bool,
+) -> Result<Value, ErrorCode> {
+    let params = QueryParams::parse(params)?;
+    let index = open_index(dir)?;
+    let fields = fields(&index.schema())?;
+    index.tokenizers().register(CODE_TOKENIZER, code_tokenizer());
+    let mut tokenizer = index
+        .tokenizers()
+        .get(CODE_TOKENIZER)
+        .ok_or(ErrorCode::IndexIncompatible)?;
+    let reader = index.reader().map_err(|_| ErrorCode::IndexIncompatible)?;
+    let searcher = reader.searcher();
+    let terms = query_terms(&mut tokenizer, &params.query);
+    let paths = params
+        .path_prefix
+        .as_ref()
+        .map(|prefix| prefix_terms(&searcher, fields.path, prefix))
+        .transpose()?;
+    let mut found = Vec::new();
+    let mut truncated = false;
+    if !terms.is_empty() && paths.as_ref().is_none_or(|paths| !paths.is_empty()) {
+        let matching = terms
+            .iter()
+            .map(|term| {
+                (
+                    Occur::Should,
+                    Box::new(TermQuery::new(
+                        Term::from_field_text(fields.terms, term),
+                        IndexRecordOption::WithFreqs,
+                    )) as Box<dyn Query>,
+                )
+            })
+            .collect();
+        let mut clauses = vec![(
+            Occur::Must,
+            Box::new(BooleanQuery::new(matching)) as Box<dyn Query>,
+        )];
+        if let Some(paths) = paths {
+            clauses.push((
+                Occur::Must,
+                Box::new(BoostQuery::new(Box::new(TermSetQuery::new(paths)), 0.0)) as Box<dyn Query>,
+            ));
+        }
+        let query = BooleanQuery::new(clauses);
+        let mut generator = SnippetGenerator::create(&searcher, &query, fields.terms)
+            .map_err(|_| ErrorCode::IndexIncompatible)?;
+        generator.set_max_num_chars(params.max_passage_bytes);
+        let hits = searcher
+            .search(&query, &TopDocs::with_limit(params.max_results + 1).order_by_score())
+            .map_err(|_| ErrorCode::IndexIncompatible)?;
+        truncated = hits.len() > params.max_results;
+        for (score, address) in hits {
+            let document: TantivyDocument = searcher
+                .doc(address)
+                .map_err(|_| ErrorCode::IndexIncompatible)?;
+            let content = text(&document, fields.content)?;
+            let snippet = generator.snippet(&content);
+            let fragment = snippet.fragment_range();
+            let anchor = snippet
+                .highlighted()
+                .first()
+                .map_or(fragment.start, |range| fragment.start + range.start);
+            let passage = passage(&content, anchor, fragment.end, params.max_passage_bytes);
+            found.push(PassageItem {
+                path: text(&document, fields.path)?,
+                revision: revision(&document, fields.revision),
+                score: (f64::from(score) * 1000.0).round() / 1000.0,
+                start_line: passage.start_line,
+                end_line: passage.end_line,
+                text: passage.text,
+            });
+        }
+        found.sort_by(|left, right| {
+            right
+                .score
+                .total_cmp(&left.score)
+                .then_with(|| left.path.cmp(&right.path))
+                .then_with(|| left.revision.cmp(&right.revision))
+        });
+        found.truncate(params.max_results);
+    }
+    let status = if found.is_empty() { "empty" } else { "ok" };
+    let mut result = QueryOutput {
+        index_id: params.index_id,
+        query: params.query,
+        status,
+        passages: found,
+        partial,
+        truncated,
+    };
+    loop {
+        let encoded = serde_json::to_vec(&result).map_err(|_| ErrorCode::Internal)?;
+        if encoded.len() <= params.max_output_bytes {
+            return serde_json::to_value(result).map_err(|_| ErrorCode::Internal);
+        }
+        if result.passages.len() <= 1 {
+            return Err(ErrorCode::OutputLimit);
+        }
+        result.passages.pop();
+        result.truncated = true;
+        result.status = if result.passages.is_empty() { "empty" } else { "ok" };
     }
 }
 
@@ -340,12 +459,21 @@ fn build_schema() -> (Schema, Fields) {
                     .set_fieldnorms(false),
             ),
     );
+    let terms = builder.add_text_field(
+        "terms",
+        TextOptions::default().set_indexing_options(
+            TextFieldIndexing::default()
+                .set_tokenizer(CODE_TOKENIZER)
+                .set_index_option(IndexRecordOption::WithFreqs),
+        ),
+    );
     (
         builder.build(),
         Fields {
             path,
             revision,
             content,
+            terms,
         },
     )
 }
@@ -360,6 +488,9 @@ fn fields(schema: &Schema) -> Result<Fields, ErrorCode> {
             .map_err(|_| ErrorCode::IndexIncompatible)?,
         content: schema
             .get_field("content")
+            .map_err(|_| ErrorCode::IndexIncompatible)?,
+        terms: schema
+            .get_field("terms")
             .map_err(|_| ErrorCode::IndexIncompatible)?,
     })
 }
@@ -493,6 +624,240 @@ fn floor_boundary(content: &str, mut offset: usize) -> usize {
     offset
 }
 
+fn code_tokenizer() -> TextAnalyzer {
+    TextAnalyzer::builder(SimpleTokenizer::default())
+        .filter(SplitIdentifiers)
+        .filter(LowerCaser)
+        .build()
+}
+
+#[derive(Clone)]
+struct SplitIdentifiers;
+
+impl TokenFilter for SplitIdentifiers {
+    type Tokenizer<T: Tokenizer> = SplitIdentifiersFilter<T>;
+
+    fn transform<T: Tokenizer>(self, tokenizer: T) -> Self::Tokenizer<T> {
+        SplitIdentifiersFilter {
+            tokenizer,
+            queue: VecDeque::new(),
+            token: Token::default(),
+        }
+    }
+}
+
+#[derive(Clone)]
+struct SplitIdentifiersFilter<T> {
+    tokenizer: T,
+    queue: VecDeque<Token>,
+    token: Token,
+}
+
+impl<T: Tokenizer> Tokenizer for SplitIdentifiersFilter<T> {
+    type TokenStream<'a> = SplitIdentifiersStream<'a, T::TokenStream<'a>>;
+
+    fn token_stream<'a>(&'a mut self, text: &'a str) -> Self::TokenStream<'a> {
+        self.queue.clear();
+        SplitIdentifiersStream {
+            tail: self.tokenizer.token_stream(text),
+            queue: &mut self.queue,
+            token: &mut self.token,
+        }
+    }
+}
+
+struct SplitIdentifiersStream<'a, T> {
+    tail: T,
+    queue: &'a mut VecDeque<Token>,
+    token: &'a mut Token,
+}
+
+impl<T: TokenStream> TokenStream for SplitIdentifiersStream<'_, T> {
+    fn advance(&mut self) -> bool {
+        if let Some(token) = self.queue.pop_front() {
+            *self.token = token;
+            return true;
+        }
+        if !self.tail.advance() {
+            return false;
+        }
+        let token = self.tail.token().clone();
+        let parts = identifier_parts(&token.text);
+        *self.token = part(&token, parts[0].clone());
+        for range in parts[1..].iter().rev() {
+            self.queue.push_front(part(&token, range.clone()));
+        }
+        true
+    }
+
+    fn token(&self) -> &Token {
+        self.token
+    }
+
+    fn token_mut(&mut self) -> &mut Token {
+        self.token
+    }
+}
+
+fn part(token: &Token, range: Range<usize>) -> Token {
+    Token {
+        offset_from: token.offset_from + range.start,
+        offset_to: token.offset_from + range.end,
+        text: token.text[range].to_owned(),
+        ..token.clone()
+    }
+}
+
+fn identifier_parts(text: &str) -> Vec<Range<usize>> {
+    if !text.chars().any(|c| c.is_uppercase() || c.is_numeric()) {
+        return vec![0..text.len()];
+    }
+    let chars: Vec<(usize, char)> = text.char_indices().collect();
+    let mut parts = Vec::new();
+    let mut start = 0;
+    for index in 1..chars.len() {
+        let (offset, character) = chars[index];
+        let previous = chars[index - 1].1;
+        let next = chars.get(index + 1).map(|(_, character)| *character);
+        let boundary = previous.is_lowercase() && character.is_uppercase()
+            || previous.is_uppercase()
+                && character.is_uppercase()
+                && next.is_some_and(|next| next.is_lowercase())
+            || previous.is_numeric() != character.is_numeric();
+        if boundary {
+            parts.push(start..offset);
+            start = offset;
+        }
+    }
+    parts.push(start..text.len());
+    parts
+}
+
+fn revision(document: &TantivyDocument, field: Field) -> Option<String> {
+    document
+        .get_first(field)
+        .and_then(|value| value.as_str())
+        .map(str::to_owned)
+}
+
+fn query_terms(tokenizer: &mut TextAnalyzer, query: &str) -> BTreeSet<String> {
+    let mut stream = tokenizer.token_stream(query);
+    let mut terms = BTreeSet::new();
+    while stream.advance() {
+        terms.insert(stream.token().text.clone());
+    }
+    terms
+}
+
+fn prefix_terms(searcher: &Searcher, field: Field, prefix: &str) -> Result<Vec<Term>, ErrorCode> {
+    let mut terms = Vec::new();
+    for segment in searcher.segment_readers() {
+        let inverted = segment
+            .inverted_index(field)
+            .map_err(|_| ErrorCode::IndexIncompatible)?;
+        let mut stream = inverted
+            .terms()
+            .range()
+            .ge(prefix.as_bytes())
+            .into_stream()
+            .map_err(|_| ErrorCode::IndexIncompatible)?;
+        while let Some((bytes, _)) = stream.next() {
+            if !bytes.starts_with(prefix.as_bytes()) {
+                break;
+            }
+            terms.push(Term::from_field_bytes(field, bytes));
+        }
+    }
+    Ok(terms)
+}
+
+struct Passage {
+    start_line: usize,
+    end_line: usize,
+    text: String,
+}
+
+fn body_len(line: &str) -> usize {
+    line.len() - usize::from(line.ends_with('\n'))
+}
+
+fn passage(content: &str, anchor: usize, fragment_end: usize, max_bytes: usize) -> Passage {
+    let lines = content_lines(content);
+    let mut start = 0;
+    let mut first = lines.len().saturating_sub(1);
+    for (index, line) in lines.iter().enumerate() {
+        if anchor < start + line.len() {
+            first = index;
+            break;
+        }
+        start += line.len();
+    }
+    let Some(line) = lines.get(first) else {
+        return Passage {
+            start_line: 0,
+            end_line: 0,
+            text: String::new(),
+        };
+    };
+    let end = start + body_len(line);
+    if body_len(line) > max_bytes {
+        let low = anchor.clamp(start, end);
+        let wanted = fragment_end.clamp(low, end);
+        let mut high = floor_boundary(content, (low + max_bytes).min(end)).max(low);
+        if high < wanted {
+            high = floor_boundary(content, wanted);
+        }
+        let mut text = String::new();
+        if low > start {
+            text.push_str(&format!("[…{} chars]", low - start));
+        }
+        text.push_str(&content[low..high]);
+        if high < end {
+            text.push_str(&format!("[…{} chars]", end - high));
+        }
+        return Passage {
+            start_line: first + 1,
+            end_line: first + 1,
+            text,
+        };
+    }
+    let mut low = first;
+    let mut high = first;
+    let mut total = line.len();
+    let fits = |index: usize, total: usize| {
+        lines
+            .get(index)
+            .is_some_and(|line| total + line.len() <= max_bytes)
+    };
+    loop {
+        if fits(high + 1, total) {
+            total += lines[high + 1].len();
+            high += 1;
+        } else if low > 0 && fits(low - 1, total) {
+            total += lines[low - 1].len();
+            low -= 1;
+        } else {
+            break;
+        }
+    }
+    while low < first && body_len(&lines[low]) == 0 {
+        low += 1;
+    }
+    while high > first && body_len(&lines[high]) == 0 {
+        high -= 1;
+    }
+    let text = lines[low..=high].concat();
+    let text = text
+        .strip_suffix('\n')
+        .map(|text| text.strip_suffix('\r').unwrap_or(text))
+        .unwrap_or(&text);
+    Passage {
+        start_line: low + 1,
+        end_line: high + 1,
+        text: text.to_owned(),
+    }
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct SearchItem {
@@ -510,6 +875,28 @@ struct SearchOutput {
     query: String,
     status: &'static str,
     results: Vec<SearchItem>,
+    partial: bool,
+    truncated: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PassageItem {
+    path: String,
+    revision: Option<String>,
+    score: f64,
+    start_line: usize,
+    end_line: usize,
+    text: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct QueryOutput {
+    index_id: String,
+    query: String,
+    status: &'static str,
+    passages: Vec<PassageItem>,
     partial: bool,
     truncated: bool,
 }
@@ -565,24 +952,61 @@ impl SearchParams {
         if !valid_index_id(&input.index_id) || !valid_text(&input.query, 512) {
             return Err(ErrorCode::InvalidParams);
         }
-        let path_prefix = match &input.path {
-            Some(path) => {
-                if !valid_text(path, 1024) {
-                    return Err(ErrorCode::InvalidParams);
-                }
-                Some(path.clone())
-            }
-            None => None,
-        };
         Ok(Self {
             index_id: input.index_id,
             query: input.query,
             regex: input.regex.unwrap_or(false),
             case_sensitive: input.case_sensitive.unwrap_or(true),
-            path_prefix,
+            path_prefix: path_prefix(input.path)?,
             max_results: limit(input.max_results, 10, 1, 50)? as usize,
             max_output_bytes: limit(input.max_output_bytes, 8192, 1024, 49152)? as usize,
         })
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct QueryInput {
+    index_id: String,
+    query: String,
+    path: Option<String>,
+    max_results: Option<u64>,
+    max_passage_bytes: Option<u64>,
+    max_output_bytes: Option<u64>,
+}
+
+struct QueryParams {
+    index_id: String,
+    query: String,
+    path_prefix: Option<String>,
+    max_results: usize,
+    max_passage_bytes: usize,
+    max_output_bytes: usize,
+}
+
+impl QueryParams {
+    fn parse(value: Value) -> Result<Self, ErrorCode> {
+        let input: QueryInput =
+            serde_json::from_value(value).map_err(|_| ErrorCode::InvalidParams)?;
+        if !valid_index_id(&input.index_id) || !valid_text(&input.query, 512) {
+            return Err(ErrorCode::InvalidParams);
+        }
+        Ok(Self {
+            index_id: input.index_id,
+            query: input.query,
+            path_prefix: path_prefix(input.path)?,
+            max_results: limit(input.max_results, 5, 1, 50)? as usize,
+            max_passage_bytes: limit(input.max_passage_bytes, PASSAGE_BYTES as u64, 200, 4000)? as usize,
+            max_output_bytes: limit(input.max_output_bytes, 8192, 1024, 49152)? as usize,
+        })
+    }
+}
+
+fn path_prefix(path: Option<String>) -> Result<Option<String>, ErrorCode> {
+    match path {
+        Some(path) if valid_text(&path, 1024) => Ok(Some(path)),
+        Some(_) => Err(ErrorCode::InvalidParams),
+        None => Ok(None),
     }
 }
 
@@ -838,5 +1262,163 @@ mod tests {
             Err(ErrorCode::OutputLimit)
         ));
         let _ = std::fs::remove_dir_all(&path);
+    }
+
+    fn query(path: &Path, value: Value) -> Value {
+        query_index(path, value, false).unwrap()
+    }
+
+    #[test]
+    fn splits_identifiers_into_lowercased_words() {
+        let mut tokenizer = code_tokenizer();
+        let terms: Vec<String> = query_terms(
+            &mut tokenizer,
+            "HTTPServer2 euler_to_rotation XMLHttp.request déjà ???",
+        )
+        .into_iter()
+        .collect();
+        assert_eq!(
+            terms,
+            ["2", "déjà", "euler", "http", "request", "rotation", "server", "to", "xml"]
+        );
+    }
+
+    #[test]
+    fn ranks_passages_by_matched_terms() {
+        let path = temp_dir("ranked");
+        build(
+            &path,
+            &[
+                file("src/complete.rs", None, "pub fn rotateWalSegment() {\n    todo!()\n}\n"),
+                file("src/partial.rs", None, "fn rotate() {}\n"),
+                file("docs/none.md", None, "unrelated text\n"),
+            ],
+        );
+        let result = query(
+            &path,
+            json!({"indexId": index_id(), "query": "wal segment rotate"}),
+        );
+        assert_eq!(result["status"], "ok");
+        assert_eq!(result["truncated"], false);
+        assert_eq!(result["partial"], false);
+        let passages = result["passages"].as_array().unwrap();
+        assert_eq!(passages.len(), 2);
+        assert_eq!(passages[0]["path"], "src/complete.rs");
+        assert_eq!(passages[0]["revision"], Value::Null);
+        assert_eq!(passages[0]["startLine"], 1);
+        assert_eq!(passages[0]["endLine"], 3);
+        assert_eq!(passages[0]["text"], "pub fn rotateWalSegment() {\n    todo!()\n}");
+        assert_eq!(passages[1]["path"], "src/partial.rs");
+        assert!(
+            passages[0]["score"].as_f64().unwrap() > passages[1]["score"].as_f64().unwrap()
+        );
+        let filtered = query(
+            &path,
+            json!({"indexId": index_id(), "query": "wal segment rotate", "path": "docs/"}),
+        );
+        assert_eq!(filtered["status"], "empty");
+        assert_eq!(filtered["passages"].as_array().unwrap().len(), 0);
+        let one = query(
+            &path,
+            json!({"indexId": index_id(), "query": "wal segment rotate", "maxResults": 1}),
+        );
+        assert_eq!(one["truncated"], true);
+        assert_eq!(one["passages"].as_array().unwrap().len(), 1);
+        let _ = std::fs::remove_dir_all(&path);
+    }
+
+    #[test]
+    fn cuts_a_long_passage_line_and_bounds_the_expansion() {
+        let path = temp_dir("passage");
+        let long = format!("{} needle {}", "x".repeat(3000), "y".repeat(3000));
+        let lines: Vec<String> = (1..=50)
+            .map(|i| {
+                if i == 25 {
+                    format!("needle {}", "z".repeat(92))
+                } else {
+                    format!("{i:02}{}", "w".repeat(97))
+                }
+            })
+            .collect();
+        build(
+            &path,
+            &[
+                file("long.txt", None, &long),
+                file("lines.txt", None, &lines.join("\n")),
+                file("blank.txt", None, "\n\nneedle\n\n"),
+            ],
+        );
+        let cut = query(
+            &path,
+            json!({"indexId": index_id(), "query": "needle", "path": "long.txt", "maxPassageBytes": 200}),
+        );
+        let passage = &cut["passages"][0];
+        assert_eq!(passage["startLine"], 1);
+        assert_eq!(passage["endLine"], 1);
+        let text = passage["text"].as_str().unwrap();
+        assert!(text.contains("needle"));
+        assert!(text.starts_with("[…") && text.ends_with(" chars]"));
+        assert!(text.len() < 300);
+        let bounded = query(
+            &path,
+            json!({"indexId": index_id(), "query": "needle", "path": "lines.txt", "maxPassageBytes": 300}),
+        );
+        let passage = &bounded["passages"][0];
+        assert_eq!(passage["startLine"], 25);
+        assert_eq!(passage["endLine"], 27);
+        assert_eq!(passage["text"].as_str().unwrap().lines().count(), 3);
+        let trimmed = query(
+            &path,
+            json!({"indexId": index_id(), "query": "needle", "path": "blank.txt"}),
+        );
+        assert_eq!(trimmed["passages"][0]["startLine"], 3);
+        assert_eq!(trimmed["passages"][0]["endLine"], 3);
+        assert_eq!(trimmed["passages"][0]["text"], "needle");
+        let _ = std::fs::remove_dir_all(&path);
+    }
+
+    #[test]
+    fn counts_line_ends_in_the_passage_budget() {
+        let path = temp_dir("line-ends");
+        build(
+            &path,
+            &[file("short.txt", None, &format!("needle\n{}", "ab\n".repeat(3000)))],
+        );
+        let result = query(
+            &path,
+            json!({"indexId": index_id(), "query": "needle", "maxPassageBytes": 4000, "maxOutputBytes": 49152}),
+        );
+        let text = result["passages"][0]["text"].as_str().unwrap();
+        assert!(text.len() > 3900 && text.len() <= 4000, "{}", text.len());
+        let _ = std::fs::remove_dir_all(&path);
+    }
+
+    #[test]
+    fn returns_empty_without_words_and_rejects_bad_limits() {
+        let path = temp_dir("empty");
+        build(&path, &[file("a.txt", None, "text\n")]);
+        let empty = query(&path, json!({"indexId": index_id(), "query": "???"}));
+        assert_eq!(empty["status"], "empty");
+        assert_eq!(empty["passages"].as_array().unwrap().len(), 0);
+        let other = temp_dir("budget");
+        build(&other, &[file(&"a".repeat(1000), None, "needle\n")]);
+        assert!(matches!(
+            query_index(
+                &other,
+                json!({"indexId": index_id(), "query": "needle", "maxOutputBytes": 1024}),
+                false
+            ),
+            Err(ErrorCode::OutputLimit)
+        ));
+        assert!(matches!(
+            query_index(
+                &other,
+                json!({"indexId": index_id(), "query": "needle", "maxPassageBytes": 100}),
+                false
+            ),
+            Err(ErrorCode::InvalidParams)
+        ));
+        let _ = std::fs::remove_dir_all(&path);
+        let _ = std::fs::remove_dir_all(&other);
     }
 }

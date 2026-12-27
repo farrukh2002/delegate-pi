@@ -788,7 +788,7 @@ describe("git operations", () => {
 		await expect(client.status()).resolves.toEqual({
 			engineVersion: "0.1.0-test",
 			protocolVersion: 1,
-			operations: ["status", "git_index", "git_search", "git_read"],
+			operations: ["status", "git_index", "git_search", "git_query", "git_read"],
 		});
 	});
 
@@ -845,7 +845,7 @@ describe("git operations", () => {
 		const client = createClient({ binaryPath: fixture("git.mjs") });
 		const [index, status] = await Promise.all([client.gitIndex({ source: "/tmp/repo" }), client.status()]);
 		expect(index).toMatchObject({ indexId: GIT_INDEX_ID, scope: "worktree", revision: null });
-		expect(status.operations).toEqual(["status", "git_index", "git_search", "git_read"]);
+		expect(status.operations).toEqual(["status", "git_index", "git_search", "git_query", "git_read"]);
 	});
 
 	test("rejects an invalid Git index result frame", async () => {
@@ -964,6 +964,95 @@ describe("git operations", () => {
 			vi.stubEnv("PI_WEB_TEST_GIT_SEARCH_RESULT", JSON.stringify(result));
 			const client = createClient({ binaryPath: fixture("git.mjs") });
 			const error = await captureError(client.gitSearch({ indexId: GIT_INDEX_ID, query: "answer" }));
+			expect(error.code).toBe("protocol_error");
+			expect(error.message).toMatch(message);
+		}
+	});
+
+	test("sends typed Git query parameters and parses the result", async () => {
+		const log = join(tempDir(), "requests.log");
+		vi.stubEnv("PI_WEB_TEST_REQUEST_LOG", log);
+		const client = createClient({ binaryPath: fixture("git.mjs") });
+		const params = {
+			indexId: GIT_INDEX_ID,
+			query: "how does the answer work",
+			path: "src/",
+			maxResults: 3,
+			maxPassageBytes: 400,
+			maxOutputBytes: 2_048,
+		};
+		await expect(client.gitQuery(params)).resolves.toEqual({
+			indexId: GIT_INDEX_ID,
+			query: "how does the answer work",
+			status: "ok",
+			passages: [
+				{
+					path: "src/lib.rs",
+					revision: null,
+					score: 1.5,
+					startLine: 1,
+					endLine: 2,
+					text: "// answer\npub fn answer() -> u32 { 42 }",
+				},
+			],
+			partial: false,
+			truncated: false,
+		});
+		expect(JSON.parse(readLines(log)[0] ?? "null")).toMatchObject({
+			type: "request",
+			id: "1",
+			operation: "git_query",
+			timeoutMs: expect.any(Number),
+			params,
+		});
+	});
+
+	test("rejects an invalid Git query result frame", async () => {
+		const passage = {
+			path: "src/lib.rs",
+			revision: null,
+			score: 1.5,
+			startLine: 1,
+			endLine: 2,
+			text: "// answer\npub fn answer() -> u32 { 42 }",
+		};
+		const base = {
+			indexId: GIT_INDEX_ID,
+			query: "answer",
+			status: "ok",
+			passages: [passage],
+			partial: false,
+			truncated: false,
+		};
+		const cases: [Record<string, unknown>, RegExp][] = [
+			[{ ...base, indexId: "A".repeat(64) }, /invalid index ID/],
+			[{ ...base, query: "" }, /no query/],
+			[{ ...base, query: "answer\u0000" }, /no query/],
+			[{ ...base, status: "partial" }, /invalid status/],
+			[{ ...base, passages: [] }, /no passages for an ok status/],
+			[{ ...base, status: "empty" }, /passages for an empty status/],
+			[{ ...base, passages: "none" }, /invalid passages/],
+			[{ ...base, passages: Array.from({ length: 51 }, () => passage) }, /invalid passages/],
+			[{ ...base, passages: [null] }, /invalid passage/],
+			[{ ...base, passages: [{ ...passage, path: "/etc/passwd" }] }, /invalid path/],
+			[{ ...base, passages: [{ ...passage, revision: "HEAD" }] }, /invalid revision/],
+			[{ ...base, passages: [{ ...passage, score: "1.5" }] }, /invalid score/],
+			[{ ...base, passages: [{ ...passage, score: -1 }] }, /invalid score/],
+			[{ ...base, passages: [{ ...passage, score: Number.NaN }] }, /invalid score/],
+			[{ ...base, passages: [{ ...passage, startLine: 0 }] }, /invalid start line/],
+			[{ ...base, passages: [{ ...passage, startLine: 3 }] }, /invalid text or line range/],
+			[{ ...base, passages: [{ ...passage, endLine: 1 }] }, /invalid text or line range/],
+			[{ ...base, passages: [{ ...passage, endLine: -1 }] }, /invalid end line/],
+			[{ ...base, passages: [{ ...passage, text: "" }] }, /invalid text or line range/],
+			[{ ...base, passages: [{ ...passage, text: "x".repeat(4_097) }] }, /invalid text or line range/],
+			[{ ...base, passages: [{ ...passage, text: 1 }] }, /invalid text or line range/],
+			[{ ...base, partial: "no" }, /no partial flag/],
+			[{ ...base, truncated: "no" }, /no truncation flag/],
+		];
+		for (const [result, message] of cases) {
+			vi.stubEnv("PI_WEB_TEST_GIT_QUERY_RESULT", JSON.stringify(result));
+			const client = createClient({ binaryPath: fixture("git.mjs") });
+			const error = await captureError(client.gitQuery({ indexId: GIT_INDEX_ID, query: "answer" }));
 			expect(error.code).toBe("protocol_error");
 			expect(error.message).toMatch(message);
 		}

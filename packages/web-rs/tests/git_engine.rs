@@ -1184,6 +1184,78 @@ fn search_handles_unicode_regex_long_lines_and_output_bounds() {
 }
 
 #[test]
+fn query_ranks_passages_through_the_worker() {
+    let temp = TempRoot::new("ranked");
+    let cache = temp.path().join("cache");
+    let repo = Repository::init(temp.path().join("repo"), temp.path().join("home"));
+    repo.write(
+        "src/lib.rs",
+        "// rotate the wal segment\npub fn rotateWalSegment() -> u32 {\n    42\n}\n",
+    );
+    repo.write("docs/notes.md", "The WAL segment rotates after flush.\n");
+    repo.write("other.txt", "unrelated\n");
+    repo.commit("ranked fixture");
+    let source = repo.root.to_str().unwrap();
+    let mut engine = Engine::start(&cache);
+    let index = engine.call(
+        "index",
+        "git_index",
+        json!({"source": source, "scope": "worktree"}),
+    );
+    let id = assert_index_id(&index["indexId"]);
+
+    let ranked = engine.call(
+        "ranked",
+        "git_query",
+        json!({"indexId": &id, "query": "how the wal segment rotates"}),
+    );
+    assert_eq!(ranked["status"], json!("ok"));
+    assert_eq!(ranked["truncated"], json!(false));
+    assert_eq!(ranked["partial"], json!(false));
+    let passages = ranked["passages"].as_array().unwrap();
+    assert_eq!(passages.len(), 2);
+    assert_eq!(passages[0]["path"], json!("docs/notes.md"));
+    assert_eq!(passages[0]["revision"], json!(null));
+    assert_eq!(passages[0]["startLine"], json!(1));
+    assert_eq!(passages[0]["endLine"], json!(1));
+    assert_eq!(passages[0]["text"], json!("The WAL segment rotates after flush."));
+    assert_eq!(passages[1]["path"], json!("src/lib.rs"));
+    assert!(
+        passages[0]["score"].as_f64().unwrap() > passages[1]["score"].as_f64().unwrap()
+    );
+
+    let filtered = engine.call(
+        "filtered",
+        "git_query",
+        json!({"indexId": &id, "query": "wal segment", "path": "src/"}),
+    );
+    let passages = filtered["passages"].as_array().unwrap();
+    assert_eq!(passages.len(), 1);
+    assert_eq!(passages[0]["path"], json!("src/lib.rs"));
+    assert_eq!(
+        engine.call("empty", "git_query", json!({"indexId": &id, "query": "???"}))["status"],
+        json!("empty")
+    );
+    assert_eq!(
+        engine.error(
+            "bad-path",
+            "git_query",
+            json!({"indexId": &id, "query": "wal", "path": "a\nb"})
+        ),
+        "invalid_params"
+    );
+    assert_eq!(
+        engine.error(
+            "unknown-index",
+            "git_query",
+            json!({"indexId": "0".repeat(64), "query": "wal"})
+        ),
+        "index_not_found"
+    );
+    engine.shutdown();
+}
+
+#[test]
 fn read_continuations_reconstruct_long_utf8_lines_without_skips() {
     let temp = TempRoot::new("read-continuation");
     let repo = Repository::init(temp.path().join("repo"), temp.path().join("home"));

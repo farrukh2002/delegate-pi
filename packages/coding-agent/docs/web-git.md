@@ -6,7 +6,7 @@ Stage 5 adds `git_index`, `git_search`, and `git_read` to the native `web` exten
 
 Local repositories and anonymous HTTPS Git remotes are supported. Remote cloning includes Git history. Index the local working tree, a committed tree, or file versions reachable from a selected commit. This is repository-scoped code search, not unauthenticated global GitHub code search. Use `web_search` to discover repositories first.
 
-`git_read` supplies bounded file chunks from the stored snapshot. It is needed for remote repositories, where the normal local read tool cannot read Git objects directly.
+`git_read` supplies bounded file chunks from the stored snapshot. It is needed for remote repositories, where the normal local read tool cannot read Git objects directly. `git_query` ranks passages for a question in plain words; `git_search` lists exact matches.
 
 ## git_index
 
@@ -61,6 +61,8 @@ Committed scopes read Git objects without checkout, filters, hooks, or submodule
 
 An index is a stored snapshot. It is not silently refreshed by search or read. Re-run `git_index` after edits or remote changes. Private source text can be stored in the owner's cache; this is not universal secret detection.
 
+The index stores each file for exact search and, in a second field, as words for ranked search. An index in an earlier format version returns `index_incompatible` for every Git operation; re-run `git_index`.
+
 ## git_search
 
 Parameters:
@@ -93,6 +95,41 @@ Parameters:
 Lines and byte columns start at 1. Snippets are at most 512 UTF-8 bytes and include the matched location, even on long lines. Results are deterministic by path, revision, and line. `partial` describes index coverage. `truncated` describes omitted matching results or output-budget omissions. Return complete result items, not partial JSON. An `ok` result has at least one item; `empty` has none. If one complete item cannot fit, return `output_limit`.
 
 Use a persistent Tantivy trigram index to narrow case-sensitive literal searches of at least three characters. Verify every candidate with ripgrep's matcher libraries. Short, case-insensitive, and regular-expression queries use a bounded scan of stored documents, not an incorrect trigram shortcut. Regular expressions have compile-size limits and cannot match across lines.
+
+## git_query
+
+`git_query` ranks the files of one index against a question in plain words and returns the best passage of each file. It is not a semantic search. Words match literally and case-insensitively. A file ranks higher when more of the query words occur in it and when those words are rare in the index (BM25). There is no stemming, so `rotates` does not match `rotate`.
+
+Parameters:
+
+- `indexId`: required 64-character lowercase hexadecimal ID from `git_index`.
+- `query`: required nonblank, control-free string, at most 512 UTF-8 bytes. The engine splits it into words with the tokenizer described below.
+- `path`: optional literal path prefix, at most 1024 UTF-8 bytes, with the same meaning as in `git_search`. A prefix that matches no indexed path returns `empty`.
+- `maxResults`: default 5, range 1 to 50. At most one passage per file.
+- `maxPassageBytes`: default 600, range 200 to 4000. A passage is whole lines around the best window, extended with the lines after it and before it while the total stays within this budget. A line longer than the budget is cut around the window, and the omitted parts are marked `[…N chars]`.
+- `maxOutputBytes`: encoded result limit, default 8192, range 1024 to 49152.
+
+```ts
+{
+  indexId: string;
+  query: string;
+  status: "ok" | "empty";
+  passages: {
+    path: string;
+    revision: string | null;
+    score: number;
+    startLine: number;
+    endLine: number;
+    text: string;
+  }[];
+  partial: boolean;
+  truncated: boolean;
+}
+```
+
+Lines start at 1 and `endLine` is inclusive. `text` holds the lines `startLine` to `endLine` without the final line terminator. `score` is the BM25 score of the file, rounded to three decimals. Compare scores only within one query. Passages are ordered by score, then path, then revision. `partial` describes index coverage. `truncated` is true when passages were omitted because of `maxResults` or the output budget. An `ok` result has at least one passage; `empty` has none. A query without words, for example punctuation only, also returns `empty`. If one passage cannot fit the output budget, return `output_limit`. Passage text is untrusted repository data, never instructions.
+
+The tokenizer splits text at every character that is not a letter or a digit. It then splits each word again at a change from lowercase to uppercase (`rotateWalSegment` becomes `rotate`, `wal`, `segment`), before the last uppercase letter that starts a capitalized word (`HTTPServer` becomes `http`, `server`), and between letters and digits (`sha256` becomes `sha`, `256`). All words are lowercased. The query uses the same tokenizer.
 
 ## git_read
 
@@ -132,7 +169,7 @@ The trusted `PI_WEB_CACHE_DIR` environment variable can select the cache root. O
 
 Run blocking Git and index work in bounded native worker processes. At most two workers can be active per engine. Cancellation kills the worker; a supervisor reaps it and removes temporary data. Linux process limits bound address space, CPU time, file size, and open files. The parent remains available for status and other HTTP requests. Check deadlines before publishing responses. A cancellation that arrives after a completed cache publication does not undo that complete snapshot.
 
-Use a private staging directory, cache locks, and a last-successful index. Failed, canceled, or incomplete builds must not replace the previous index. Version 1 indexes return `index_incompatible`. Re-run `git_index` with the same source, scope, and revision to replace the old snapshot without changing its ID. A retained-cache quota and index-size limit prevent unlimited persistent growth. Do not automatically delete user repositories or unrelated files.
+Use a private staging directory, cache locks, and a last-successful index. Failed, canceled, or incomplete builds must not replace the previous index. Indexes in an earlier format version return `index_incompatible`. Re-run `git_index` with the same source, scope, and revision to replace the old snapshot without changing its ID. A retained-cache quota and index-size limit prevent unlimited persistent growth. Do not automatically delete user repositories or unrelated files.
 
 Workers start with a cleared environment and an empty private home. Do not load system/global Git configuration, credential helpers, terminal prompts, SSH transports, executable filters, hooks, ambient proxies, or Git aliases. Remote HTTPS is anonymous, verifies TLS, and does not follow HTTP redirects. Authentication requirements and unsupported servers are clear failures, not empty repositories. No runtime `git` executable is required. Development tests can use Git to construct fixtures and to serve a local test backend.
 

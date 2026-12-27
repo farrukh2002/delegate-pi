@@ -6,6 +6,9 @@ import {
 	type WebEngineGitIndexOptions,
 	type WebEngineGitIndexRequest,
 	type WebEngineGitIndexResult,
+	type WebEngineGitQueryOptions,
+	type WebEngineGitQueryRequest,
+	type WebEngineGitQueryResult,
 	type WebEngineGitReadOptions,
 	type WebEngineGitReadRequest,
 	type WebEngineGitReadResult,
@@ -19,9 +22,11 @@ import {
 	createWebExtension,
 	FETCH_TOOL_NAME,
 	GIT_INDEX_TOOL_NAME,
+	GIT_QUERY_TOOL_NAME,
 	GIT_READ_TOOL_NAME,
 	GIT_SEARCH_TOOL_NAME,
 	type GitIndexInput,
+	type GitQueryInput,
 	type GitReadInput,
 	type GitSearchInput,
 	HTTP_REQUEST_TOOL_NAME,
@@ -112,6 +117,24 @@ const GIT_SEARCH_RESULT: WebEngineGitSearchResult = {
 	truncated: false,
 };
 
+const GIT_QUERY_RESULT: WebEngineGitQueryResult = {
+	indexId: GIT_INDEX_ID,
+	query: "how the answer works",
+	status: "ok",
+	passages: [
+		{
+			path: "src/lib.rs",
+			revision: GIT_COMMIT,
+			score: 2.25,
+			startLine: 10,
+			endLine: 14,
+			text: "pub fn answer() -> u32 {\n    42\n}",
+		},
+	],
+	partial: true,
+	truncated: false,
+};
+
 const GIT_READ_RESULT: WebEngineGitReadResult = {
 	indexId: GIT_INDEX_ID,
 	path: "src/lib.rs",
@@ -136,6 +159,11 @@ interface GitSearchCall {
 	options: WebEngineGitSearchOptions | undefined;
 }
 
+interface GitQueryCall {
+	params: WebEngineGitQueryRequest;
+	options: WebEngineGitQueryOptions | undefined;
+}
+
 interface GitReadCall {
 	params: WebEngineGitReadRequest;
 	options: WebEngineGitReadOptions | undefined;
@@ -145,11 +173,13 @@ function fakeClient(
 	gitIndex: WebExtensionClient["gitIndex"] = async () => GIT_INDEX_RESULT,
 	gitSearch: WebExtensionClient["gitSearch"] = async () => GIT_SEARCH_RESULT,
 	gitRead: WebExtensionClient["gitRead"] = async () => GIT_READ_RESULT,
+	gitQuery: WebExtensionClient["gitQuery"] = async () => GIT_QUERY_RESULT,
 	onClose: () => Promise<void> | void = () => {},
 ) {
 	const indexCalls: GitIndexCall[] = [];
 	const searchCalls: GitSearchCall[] = [];
 	const readCalls: GitReadCall[] = [];
+	const queryCalls: GitQueryCall[] = [];
 	const close = vi.fn(async () => {
 		await onClose();
 	});
@@ -175,9 +205,13 @@ function fakeClient(
 			readCalls.push({ params, options });
 			return gitRead(params, options);
 		},
+		async gitQuery(params, options) {
+			queryCalls.push({ params, options });
+			return gitQuery(params, options);
+		},
 		close,
 	};
-	return { client, indexCalls, searchCalls, readCalls, close };
+	return { client, indexCalls, searchCalls, readCalls, queryCalls, close };
 }
 
 function setup(options: { client?: WebExtensionClient } = {}) {
@@ -198,9 +232,10 @@ function setup(options: { client?: WebExtensionClient } = {}) {
 	createWebExtension({ clientFactory: factory } satisfies WebExtensionOptions)(pi as never);
 	const indexTool = tools.get(GIT_INDEX_TOOL_NAME);
 	const searchTool = tools.get(GIT_SEARCH_TOOL_NAME);
+	const queryTool = tools.get(GIT_QUERY_TOOL_NAME);
 	const readTool = tools.get(GIT_READ_TOOL_NAME);
-	if (!indexTool || !searchTool || !readTool) throw new Error("Git tools were not registered");
-	return { tools, indexTool, searchTool, readTool, factory, handlers };
+	if (!indexTool || !searchTool || !queryTool || !readTool) throw new Error("Git tools were not registered");
+	return { tools, indexTool, searchTool, queryTool, readTool, factory, handlers };
 }
 
 function makeContext(options: { cwd?: string; hasUI?: boolean } = {}) {
@@ -238,6 +273,15 @@ function runRead(
 	signal?: AbortSignal,
 ) {
 	return tool.execute("call", input as GitReadInput, signal, undefined, context);
+}
+
+function runQuery(
+	tool: ToolDefinition,
+	input: Partial<GitQueryInput>,
+	context: ExtensionToolContext,
+	signal?: AbortSignal,
+) {
+	return tool.execute("call", input as GitQueryInput, signal, undefined, context);
 }
 
 function text(result: { content: { type: string; text?: string }[] }): string {
@@ -457,6 +501,88 @@ describe("git_search tool", () => {
 	});
 });
 
+describe("git_query tool", () => {
+	it("forwards all query parameters as structured output", async () => {
+		const fake = fakeClient();
+		const { queryTool } = setup({ client: fake.client });
+		const { context, confirm } = makeContext();
+		const params = {
+			indexId: GIT_INDEX_ID,
+			query: "how the answer works",
+			path: "src/",
+			maxResults: 3,
+			maxPassageBytes: 400,
+			maxOutputBytes: 2_048,
+		};
+		const result = await runQuery(queryTool, params, context);
+		expect(confirm).not.toHaveBeenCalled();
+		expect(fake.queryCalls[0].params).toEqual(params);
+		expect(fake.queryCalls[0].options?.signal).toBeUndefined();
+		expect(text(result)).toBe(JSON.stringify(GIT_QUERY_RESULT));
+		expect(result.structuredContent).toEqual(GIT_QUERY_RESULT);
+		expect(result.details).toMatchObject({ kind: "git_query", status: "ok", count: 1, partial: true });
+		expect(result.isError).toBeUndefined();
+		expect(queryTool.promptGuidelines?.some((line) => line.includes("git_search"))).toBe(true);
+		expect(queryTool.promptGuidelines?.some((line) => line.includes("untrusted"))).toBe(true);
+	});
+
+	it("returns an empty query as structured output", async () => {
+		const outcome: WebEngineGitQueryResult = {
+			indexId: GIT_INDEX_ID,
+			query: "missing",
+			status: "empty",
+			passages: [],
+			partial: false,
+			truncated: false,
+		};
+		const fake = fakeClient(undefined, undefined, undefined, async () => outcome);
+		const { queryTool } = setup({ client: fake.client });
+		const { context } = makeContext();
+		const result = await runQuery(queryTool, { indexId: GIT_INDEX_ID, query: "missing" }, context);
+		expect(result.structuredContent).toEqual(outcome);
+		expect(JSON.parse(text(result))).toEqual(outcome);
+		expect(result.isError).toBeUndefined();
+	});
+
+	it("returns the static query error fallback", async () => {
+		const fake = fakeClient(undefined, undefined, undefined, async () => {
+			throw new Error("secret");
+		});
+		const { queryTool } = setup({ client: fake.client });
+		const { context } = makeContext();
+		const result = await runQuery(queryTool, { indexId: GIT_INDEX_ID, query: "answer" }, context);
+		expect(result.isError).toBe(true);
+		expect(text(result)).toBe("The Git query failed.");
+	});
+
+	it("cancels an in-flight query through the shared client", async () => {
+		const controller = new AbortController();
+		let received: AbortSignal | undefined;
+		const fake = fakeClient(
+			undefined,
+			undefined,
+			undefined,
+			(_params, options) =>
+				new Promise((_resolve, reject) => {
+					received = options?.signal;
+					options?.signal?.addEventListener(
+						"abort",
+						() => reject(new WebEngineError("aborted", "Web engine request aborted")),
+						{ once: true },
+					);
+				}),
+		);
+		const { queryTool } = setup({ client: fake.client });
+		const { context } = makeContext();
+		const pending = runQuery(queryTool, { indexId: GIT_INDEX_ID, query: "answer" }, context, controller.signal);
+		await vi.waitFor(() => expect(received).toBe(controller.signal));
+		controller.abort();
+		const result = await pending;
+		expect(result.isError).toBe(true);
+		expect(text(result)).toBe("Cancelled.");
+	});
+});
+
 describe("git_read tool", () => {
 	it("forwards the start position and exposes the continuation", async () => {
 		const fake = fakeClient();
@@ -545,10 +671,11 @@ describe("git_read tool", () => {
 describe("Git tool lifecycle", () => {
 	it("shares one lazy client with every web tool and closes it on session shutdown", async () => {
 		const fake = fakeClient();
-		const { tools, indexTool, searchTool, readTool, handlers, factory } = setup({ client: fake.client });
+		const { tools, indexTool, searchTool, queryTool, readTool, handlers, factory } = setup({ client: fake.client });
 		const { context } = makeContext({ hasUI: false });
 		await runIndex(indexTool, { source: "/srv/repo" }, context);
 		await runSearch(searchTool, { indexId: GIT_INDEX_ID, query: "answer" }, context);
+		await runQuery(queryTool, { indexId: GIT_INDEX_ID, query: "answer" }, context);
 		await runRead(readTool, { indexId: GIT_INDEX_ID, path: "src/lib.rs" }, context);
 		await tools
 			.get(HTTP_REQUEST_TOOL_NAME)
@@ -566,12 +693,13 @@ describe("Git tool lifecycle", () => {
 	});
 
 	it("does not create a client after its extension has shut down", async () => {
-		const { indexTool, searchTool, readTool, handlers, factory } = setup();
+		const { indexTool, searchTool, queryTool, readTool, handlers, factory } = setup();
 		const { context } = makeContext();
 		await shutdown(handlers, context);
 		for (const result of [
 			await runIndex(indexTool, { source: "/srv/repo" }, context),
 			await runSearch(searchTool, { indexId: GIT_INDEX_ID, query: "answer" }, context),
+			await runQuery(queryTool, { indexId: GIT_INDEX_ID, query: "answer" }, context),
 			await runRead(readTool, { indexId: GIT_INDEX_ID, path: "src/lib.rs" }, context),
 		]) {
 			expect(result.isError).toBe(true);
@@ -588,6 +716,7 @@ describe("Git tool lifecycle", () => {
 				new Promise((_resolve, reject) => {
 					rejectPending = reject;
 				}),
+			undefined,
 			undefined,
 			() => rejectPending?.(new WebEngineError("closed", "Web engine client is closed")),
 		);

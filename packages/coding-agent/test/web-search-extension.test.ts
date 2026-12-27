@@ -4,6 +4,7 @@ import {
 	WebEngineError,
 	type WebEngineFetchResult,
 	type WebEngineGitIndexResult,
+	type WebEngineGitQueryResult,
 	type WebEngineGitReadResult,
 	type WebEngineGitSearchResult,
 	type WebEngineHttpResult,
@@ -93,6 +94,15 @@ const GIT_SEARCH_RESULT: WebEngineGitSearchResult = {
 	truncated: false,
 };
 
+const GIT_QUERY_RESULT: WebEngineGitQueryResult = {
+	indexId: "0".repeat(64),
+	query: "answer",
+	status: "empty",
+	passages: [],
+	partial: false,
+	truncated: false,
+};
+
 const GIT_READ_RESULT: WebEngineGitReadResult = {
 	indexId: "0".repeat(64),
 	path: "src/lib.rs",
@@ -136,6 +146,9 @@ function fakeClient(
 		},
 		async gitSearch() {
 			return GIT_SEARCH_RESULT;
+		},
+		async gitQuery() {
+			return GIT_QUERY_RESULT;
 		},
 		async gitRead() {
 			return GIT_READ_RESULT;

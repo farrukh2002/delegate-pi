@@ -93,6 +93,15 @@ describe("web tool result labels", () => {
 		expect(renderWeb({ kind: "git_search", status: "empty", count: 0, partial: true, truncated: false })).toContain(
 			"No matches · partial index",
 		);
+		expect(renderWeb({ kind: "git_query", status: "ok", count: 2, partial: false, truncated: true })).toContain(
+			"Found 2 passages · truncated",
+		);
+		expect(renderWeb({ kind: "git_query", status: "ok", count: 1, partial: false, truncated: false })).toContain(
+			"Found 1 passage",
+		);
+		expect(renderWeb({ kind: "git_query", status: "empty", count: 0, partial: false, truncated: false })).toContain(
+			"No passages",
+		);
 		expect(
 			renderWeb({
 				kind: "git_read",
@@ -193,6 +202,9 @@ describe("web tools attach a summary for the result label", () => {
 				throw new Error("not used");
 			},
 			async gitSearch() {
+				throw new Error("not used");
+			},
+			async gitQuery() {
 				throw new Error("not used");
 			},
 			async gitRead() {

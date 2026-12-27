@@ -51,6 +51,7 @@ describe("AgentSession web tool gateway", () => {
 			webFetch: vi.fn<WebExtensionClient["webFetch"]>().mockResolvedValue(FETCH_RESULT),
 			gitIndex: vi.fn<WebExtensionClient["gitIndex"]>(),
 			gitSearch: vi.fn<WebExtensionClient["gitSearch"]>(),
+			gitQuery: vi.fn<WebExtensionClient["gitQuery"]>(),
 			gitRead: vi.fn<WebExtensionClient["gitRead"]>(),
 			close: vi.fn<WebExtensionClient["close"]>().mockResolvedValue(undefined),
 		};

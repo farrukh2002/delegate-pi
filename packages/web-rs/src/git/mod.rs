@@ -196,7 +196,7 @@ fn worker_request() -> Result<Value, ErrorCode> {
     cache.cleanup_stages(&request.stage)?;
     match request.operation.as_str() {
         "git_index" => build(&cache, &request.stage, request.params),
-        "git_search" | "git_read" => {
+        "git_search" | "git_query" | "git_read" => {
             let id = request.params.get("indexId").and_then(Value::as_str)
                 .filter(|s| valid_index_id(s)).ok_or(ErrorCode::InvalidParams)?;
             let _lock = cache.index_lock(id, false)?;
@@ -204,6 +204,8 @@ fn worker_request() -> Result<Value, ErrorCode> {
             let directory = cache.root.join(id).join("index");
             if request.operation == "git_search" {
                 index::search_index(&directory, request.params, manifest["result"]["status"] == "partial")
+            } else if request.operation == "git_query" {
+                index::query_index(&directory, request.params, manifest["result"]["status"] == "partial")
             } else {
                 index::read_index(&directory, request.params, manifest["result"]["resolvedCommit"].as_str())
             }

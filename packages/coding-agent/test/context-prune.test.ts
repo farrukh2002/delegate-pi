@@ -9,6 +9,7 @@ import {
 	PRUNE_AGE,
 	pruneContext,
 	type RecallStore,
+	searchStore,
 } from "../src/extensions/context-prune/index.ts";
 
 const big = (label: string) => `${label}\n${"x".repeat(400)}`;
@@ -85,6 +86,36 @@ describe("cutOutput", () => {
 		const out = cutOutput(numbered(60, 300).join("\n"), "r3") ?? "";
 		expect(out.length).toBeLessThan(CUT_MAX_CHARS + 200);
 		expect(out).toContain('chars removed here. recall({"ref":"r3"})');
+	});
+});
+
+describe("searchStore", () => {
+	const store: RecallStore = new Map([
+		["c1", ["alpha\nThe retry budget is 3 attempts per request\nomega"]],
+		["c2", ['{"url":"https://example.com/retry","content":"# Retry\\n\\nRETRY-BUDGET is shared"}']],
+		["c3", ["unrelated text with axb"]],
+	]);
+
+	it("lists the refs whose text contains every word, with a preview of each match", () => {
+		const out = searchStore(store, "retry budget");
+		expect(out).toContain("2 of 3 removed items contain all of: retry, budget");
+		expect(out).toContain("c1 · alpha The retry budget is 3 attempts per request omega");
+		expect(out).toMatch(/c2 · \{"url":"https:\/\/example\.com\/retry"/);
+		expect(out).toContain("RETRY-BUDGET is shared");
+		expect(out).not.toContain("c3");
+		expect(out.match(/^ {2}…/gm)).toHaveLength(2);
+		expect(out).toContain('recall({"ref":"<ref>"}) returns the full text of one item.');
+	});
+
+	it("matches words as literals, not as patterns", () => {
+		expect(searchStore(store, "a.b")).toBe("No removed item contains all of: a.b.");
+		expect(searchStore(store, "   ")).toBe("The query has no words.");
+	});
+
+	it("stops after eight refs", () => {
+		const many: RecallStore = new Map(Array.from({ length: 12 }, (_, i) => [`c${i}`, ["needle"]]));
+		expect(searchStore(many, "needle")).toMatch(/^8 of 12 removed items/);
+		expect(searchStore(many, "needle").match(/c\d+ · /g)).toHaveLength(8);
 	});
 });
 

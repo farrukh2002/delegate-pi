@@ -88,6 +88,7 @@ async fn status_lists_supported_operations() {
             "web_fetch",
             "git_index",
             "git_search",
+            "git_query",
             "git_read"
         ])
     );
